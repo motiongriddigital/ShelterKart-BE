@@ -2044,6 +2044,7 @@ paths:
                   markets: {type: array, items: {}}
                   top_searches: {type: array, items: {}}
                   search_outcomes: {type: array, items: {}}
+                  pages: {type: array, items: {}, description: 'Page views per path, most first (top 25): [{key, count}].'}
                   country_funnel: {type: array, items: {}}
                   languages: {type: array, items: {}}
                   stored: {type: boolean, description: Whether events are persisted (a database is configured).}

@@ -559,7 +559,7 @@ const PASSES = Object.keys(require('../engine/searchLane').FACETS).length;   // 
     const now = new Date('2026-10-10T12:00:00Z');
     const ev = (event, visitor, extra = {}) => ({ at: '2026-10-10T10:00:00Z', day: '2026-10-10', event, visitor, channel: 'direct', device: 'mobile', country: 'IN', ...extra });
     const rows = [];
-    for (let i = 0; i < 10; i++) rows.push(ev('page_view', 'v' + i, { channel: i < 6 ? 'instagram' : 'direct' }));
+    for (let i = 0; i < 10; i++) rows.push(ev('page_view', 'v' + i, { channel: i < 6 ? 'instagram' : 'direct', path: i < 7 ? '/' : '/pricing' }));
     for (let i = 0; i < 4; i++) rows.push(ev('search', 'v' + i, { market: 'in', query: i < 3 ? 'Casagrand Casamia' : 'Hubtown Celeste' }));
     rows.push(ev('unlock_click', 'v0'), ev('unlock_click', 'v1'));
     rows.push(ev('checkout_started', 'v0'));
@@ -573,6 +573,7 @@ const PASSES = Object.keys(require('../engine/searchLane').FACETS).length;   // 
     assert.deepStrictEqual(a.totals.revenue, [{ currency: 'INR', amount: 499 }]);
     assert.strictEqual(a.totals.pdf_saves, 1); assert.strictEqual(a.totals.whatsapp_shares, 1);
     assert.deepStrictEqual(a.channels[0], { key: 'instagram', count: 6 });
+    assert.deepStrictEqual(a.pages, [{ key: '/', count: 7 }, { key: '/pricing', count: 3 }], 'page views per path, the out-of-range one left out');
     assert.deepStrictEqual(a.top_searches[0], { key: 'casagrand casamia', count: 3 });
     assert.strictEqual(a.daily.length, 30); assert.strictEqual(a.daily[29].visitors, 10); assert.strictEqual(a.daily[29].purchases, 1);
   });
