@@ -39,6 +39,7 @@ const PAID = ['SENTINEL_QUESTION_FOUR', 'SENTINEL_QUESTION_FIVE', 'SENTINEL_WHY_
 
 const pagesOf = buf => (buf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
 const hasPdftotext = (() => { try { execFileSync('pdftotext', ['-v'], { stdio: 'ignore' }); return true; } catch { return false; } })();
+const hasPdfimages = (() => { try { execFileSync('pdfimages', ['-v'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 const textOf = buf => { const f = path.join(os.tmpdir(), 'skpdf-real-' + process.pid + '.pdf'); fs.writeFileSync(f, buf); try { return execFileSync('pdftotext', ['-layout', f, '-'], { encoding: 'utf8' }); } finally { fs.unlinkSync(f); } };
 
 (async () => {
@@ -73,9 +74,23 @@ const textOf = buf => { const f = path.join(os.tmpdir(), 'skpdf-real-' + process
   if (hasPdftotext) {
     await t('the text of the free PDF holds the free content and none of the paid content; the full PDF holds the paid content', () => {
       const free = textOf(fs.readFileSync(preview.path)), paid = textOf(fs.readFileSync(full.path));
-      assert(/Marigold Heights/.test(free) && /Free preview/.test(free) && /Question number 1/.test(free));
+      assert(/Marigold Heights/.test(free) && /Free preview/i.test(free) && /Question number 1/.test(free));
       for (const s of PAID) assert(!free.includes(s), 'paid text in the free PDF: ' + s);
       assert(/SENTINEL_FINDING/.test(paid) && /SENTINEL_QUESTION_FOUR/.test(paid));
+    });
+    await t('every page of both PDFs carries the copyright mark (an image, so it stays out of the text) and the copyright line in the footer', () => {
+      const mark = PDF.copyrightLine();
+      for (const [label, p] of [['preview', preview.path], ['full', full.path]]) {
+        const buf = fs.readFileSync(p), pages = textOf(buf).split('\f').filter(x => x.trim());
+        assert.strictEqual(pages.length, pagesOf(buf), label + ': pages read back ' + pages.length + ' of ' + pagesOf(buf));
+        pages.forEach((x, i) => assert(x.includes(mark + ' \u00b7 ' + (i + 1) + ' / '), `${label} page ${i + 1} has no copyright line in the footer`));
+        assert(!/All rights reserved/i.test(pages.join('')), label + ': the mark leaked into the text');
+        if (hasPdfimages) {
+          const rows = execFileSync('pdfimages', ['-list', p], { encoding: 'utf8' }).split('\n').slice(2).map(r => r.trim().split(/\s+/)).filter(r => r[2] === 'image');
+          assert.deepStrictEqual([...new Set(rows.map(r => +r[0]))].sort((x, y) => x - y), pages.map((_, i) => i + 1), label + ': not every page has the mark');
+          assert.strictEqual(new Set(rows.map(r => r[10])).size, 1, label + ': the mark is stored more than once');
+        }
+      }
     });
   } else console.log('  skip no pdftotext here: the text of the printed PDF is not read back (the page HTML is checked in pdfdocs.test.js)');
   await t('a hostile title or finding does not run anything in the printer and the PDF still prints', async () => {

@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const H = require('./dossierHtml');
 const { createPdfStore, defaultDir } = require('./pdfStore');
 
-const TEMPLATE_VERSION = 'pdf-2';
+const TEMPLATE_VERSION = 'pdf-3';
 const LEGAL_END = /-(Private-Limited|Pvt-Ltd|Pvt-Limited|Limited|Ltd|LLP|LLC|Inc|Corp|Corporation|GmbH|PLC)$/i;
 const clean = s => {
   let n = String(s == null ? '' : s).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
