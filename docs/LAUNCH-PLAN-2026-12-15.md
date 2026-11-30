@@ -20,7 +20,7 @@ Reference: `docs/RUNBOOK.md` (host setup, deploy, rollback, restore), `docs/DEPL
 | B8 | Where the website runs. Recommended: same VPS, Caddy serves the built site on `<domain>` and the API on `api.<domain>` (one extra block in `ops/Caddyfile`) | Meet + owner | Tue 8 Dec | open |
 | B9 | Off-site backup target (a bucket for `ops/offsite-backup.sh`) and who holds the backup key, not on the server | owner | Thu 3 Dec | open |
 | B10 | Counsel on Gemini's terms. If no answer by Thu 10 Dec: run on Anthropic only (`AI_ENGINES=anthropic`), no code change | owner | Thu 10 Dec | open (`COUNSEL-BRIEF-2026-11-07.md`, outside the repo) |
-| B12 | Admin panel screens wired to the real API (section "Admin panel on real data"): Health, Insights, Users list, Countries list, Sales, page views to `/api/track`, demo button hidden | Meet (Amío) | Fri 11 Dec | Health, Insights and the two side lists are seed only; Sales not built |
+| B12 | Admin panel on the real API: review and merge FE PRs 29 and 30 (and BE PR 100), page views to `/api/track`, demo button hidden in production | Meet (Amío) | Fri 11 Dec | PRs 29, 30, 100 open 30 Nov; /api/track and demo button not started |
 | B11 | PR 98 merged (main CI has been red since PR 96 on one stale smoke-test line) | owner's word | Mon 30 Nov | open, local CI green |
 
 ## Admin panel on real data
@@ -29,17 +29,17 @@ Checked 30 Nov against `main` of both repos. The back end's 66 admin endpoints r
 
 | Admin screen (front end) | Today | Back-end endpoint to use | Launch |
 |---|---|---|---|
-| Health: overview, official registers, error log, failed jobs, e-mail and WhatsApp | always seed (`SEED_REGISTERS`, `SEED_ERRORS`, `SEED_FAILED_JOBS`, `SEED_DELIVERY`), no API call | `/api/admin/source-health`, `/health/registers/history`, `/errors/summary`, `/errors`, `/errors/:id`, `/jobs/failed`, `/jobs/:id/retry`, `/delivery` | must |
-| Insights card in the sidebar | always seed (`SEED_INSIGHTS`) | `/api/admin/insights` | must |
-| Users list in the side panel | always seed (`SEED_USERS`), even when signed in | `/api/admin/users` | must |
-| Countries list beside the map | always seed (`COUNTRY_STATS`) | `/api/admin/geo/users` | must |
+| Health: overview, official registers, error log, failed jobs, e-mail and WhatsApp | always seed (`SEED_REGISTERS`, `SEED_ERRORS`, `SEED_FAILED_JOBS`, `SEED_DELIVERY`), no API call; wired in FE PR 29 | `/api/admin/source-health`, `/health/registers/history`, `/errors/summary`, `/errors`, `/errors/:id`, `/jobs/failed`, `/jobs/:id/retry`, `/delivery` | must |
+| Insights card in the sidebar | always seed (`SEED_INSIGHTS`); wired in FE PR 29 | `/api/admin/insights` | must |
+| Users list in the side panel | live when signed in, but filled only after the screen beside it loaded, and every user shown as "free"; fixed in FE PR 29 | `/api/admin/users` | must |
+| Countries list beside the map | live when signed in, filled only after the map loaded; fixed in FE PR 29 | `/api/admin/geo/users` | must |
 | Users detail, sessions, bans, world map | real data when signed in (demo mode shows seed) | already wired | done |
 | Dashboard (tiles, trend, queues) | real data when signed in (demo mode shows `public/admin/demo-data.json`) | already wired | done |
-| Sales: overview, orders, refunds, tax, reports sold | "Planned" page, not built | `/api/admin/sales/summary`, `/sales/series`, `/sales/orders`, `/sales/refunds`, `/tax`, `/reports` | must (overview, orders, refunds) |
-| Free vs premium | not built | `/api/admin/funnel/users` | after launch |
-| Website traffic: pages, sources, devices, languages | not built; and the website never calls `/api/track`, so page views are not recorded at all (only server events: searches, report opens, purchases) | `/api/admin/analytics`; the website must post page views to `/api/track` | page views must, screens after launch |
-| AI engine | not built | `/api/admin/engines`, `/engines/history`, `/engines/costs`, `/costs` | after launch |
-| Settings: backups | not built | `/api/admin/backups`, `/backups/keys`, `/backups/notice`, `/backups/run` | after launch |
+| Sales: overview, orders, refunds, tax, reports sold | built in FE PR 30 | `/api/admin/sales/summary`, `/sales/series`, `/sales/orders`, `/sales/refunds`, `/tax`, `/reports` | must (overview, orders, refunds) |
+| Free vs premium | built in FE PR 30 (Roadmap stays planned) | `/api/admin/funnel/users` | after launch |
+| Website traffic: pages, sources, devices, languages | built in FE PR 30 (Pages needs BE PR 100); still, the website never calls `/api/track`, so page views are not recorded at all (only server events: searches, report opens, purchases) | `/api/admin/analytics`; the website must post page views to `/api/track` | page views must, screens after launch |
+| AI engine | built in FE PR 30 | `/api/admin/engines`, `/engines/history`, `/engines/costs`, `/costs` | after launch |
+| Settings: backups | built in FE PR 30 | `/api/admin/backups`, `/backups/keys`, `/backups/notice`, `/backups/run` | after launch |
 | Settings: account, notifications, admin sign-in | not built | no endpoint yet (back end) | after launch |
 | "Open the demo dashboard" on the admin login | always offered | none | hide in production |
 
@@ -138,3 +138,4 @@ Back-end limits the screens should say out loud: register state now, request tim
 ## Log
 - 30 Nov: plan written. PR 98 open.
 - 30 Nov, later: admin audit added (seed data is in the front end only; B12).
+- 30 Nov, evening: on the owner's word, admin wiring and the missing screens built as FE PRs 29 (wiring) and 30 (new screens, stacked on 29) for Meet's review, plus BE PR 100 (analytics pages). Left for the front end: page views to /api/track, hiding the demo button in production.
