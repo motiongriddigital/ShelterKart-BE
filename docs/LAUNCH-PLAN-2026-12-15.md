@@ -20,7 +20,30 @@ Reference: `docs/RUNBOOK.md` (host setup, deploy, rollback, restore), `docs/DEPL
 | B8 | Where the website runs. Recommended: same VPS, Caddy serves the built site on `<domain>` and the API on `api.<domain>` (one extra block in `ops/Caddyfile`) | Meet + owner | Tue 8 Dec | open |
 | B9 | Off-site backup target (a bucket for `ops/offsite-backup.sh`) and who holds the backup key, not on the server | owner | Thu 3 Dec | open |
 | B10 | Counsel on Gemini's terms. If no answer by Thu 10 Dec: run on Anthropic only (`AI_ENGINES=anthropic`), no code change | owner | Thu 10 Dec | open (`COUNSEL-BRIEF-2026-11-07.md`, outside the repo) |
+| B12 | Admin panel screens wired to the real API (section "Admin panel on real data"): Health, Insights, Users list, Countries list, Sales, page views to `/api/track`, demo button hidden | Meet (Amío) | Fri 11 Dec | Health, Insights and the two side lists are seed only; Sales not built |
 | B11 | PR 98 merged (main CI has been red since PR 96 on one stale smoke-test line) | owner's word | Mon 30 Nov | open, local CI green |
+
+## Admin panel on real data
+
+Checked 30 Nov against `main` of both repos. The back end's 66 admin endpoints read the real database once `DATABASE_URL` is set (sales, funnel, users, sessions, bans, map, errors, audit, backups, engine history). None reads seed or mock data. The seed data is in the front end's admin panel (`ShelterKart-FE`, Meet's code; we do not edit it). Every row below is front-end work against an endpoint that already exists, unless marked.
+
+| Admin screen (front end) | Today | Back-end endpoint to use | Launch |
+|---|---|---|---|
+| Health: overview, official registers, error log, failed jobs, e-mail and WhatsApp | always seed (`SEED_REGISTERS`, `SEED_ERRORS`, `SEED_FAILED_JOBS`, `SEED_DELIVERY`), no API call | `/api/admin/source-health`, `/health/registers/history`, `/errors/summary`, `/errors`, `/errors/:id`, `/jobs/failed`, `/jobs/:id/retry`, `/delivery` | must |
+| Insights card in the sidebar | always seed (`SEED_INSIGHTS`) | `/api/admin/insights` | must |
+| Users list in the side panel | always seed (`SEED_USERS`), even when signed in | `/api/admin/users` | must |
+| Countries list beside the map | always seed (`COUNTRY_STATS`) | `/api/admin/geo/users` | must |
+| Users detail, sessions, bans, world map | real data when signed in (demo mode shows seed) | already wired | done |
+| Dashboard (tiles, trend, queues) | real data when signed in (demo mode shows `public/admin/demo-data.json`) | already wired | done |
+| Sales: overview, orders, refunds, tax, reports sold | "Planned" page, not built | `/api/admin/sales/summary`, `/sales/series`, `/sales/orders`, `/sales/refunds`, `/tax`, `/reports` | must (overview, orders, refunds) |
+| Free vs premium | not built | `/api/admin/funnel/users` | after launch |
+| Website traffic: pages, sources, devices, languages | not built; and the website never calls `/api/track`, so page views are not recorded at all (only server events: searches, report opens, purchases) | `/api/admin/analytics`; the website must post page views to `/api/track` | page views must, screens after launch |
+| AI engine | not built | `/api/admin/engines`, `/engines/history`, `/engines/costs`, `/costs` | after launch |
+| Settings: backups | not built | `/api/admin/backups`, `/backups/keys`, `/backups/notice`, `/backups/run` | after launch |
+| Settings: account, notifications, admin sign-in | not built | no endpoint yet (back end) | after launch |
+| "Open the demo dashboard" on the admin login | always offered | none | hide in production |
+
+Back-end limits the screens should say out loud: register state now, request timing, the contract counter, failed jobs and per-report engine costs are kept in memory and start again from zero after a restart or deploy (history and money figures are in the database).
 
 ## Day by day
 
@@ -35,6 +58,8 @@ Reference: `docs/RUNBOOK.md` (host setup, deploy, rollback, restore), `docs/DEPL
 - [ ] Unattended security updates on; 2 GB swap file (Chromium spikes)
 - [ ] Docker Engine and the compose plugin installed; `docker run hello-world` works as `deploy`
 - [ ] `/srv/shelterkart` owned by `deploy`
+- [ ] Back end, no server needed: `tools/smoke_admin.js` signs in as admin and calls every GET `/api/admin/*` against a server with a real database; fails on any non-200; added to the CI real-run job (PR)
+- [ ] Send Meet the admin wiring list (B12)
 
 ### Wed 2 Dec: first deploy (needs B2)
 - [ ] DNS: A record `api.<domain>` to the server IP (TTL 300)
@@ -48,6 +73,7 @@ Reference: `docs/RUNBOOK.md` (host setup, deploy, rollback, restore), `docs/DEPL
 - [ ] From outside: only 22, 80, 443 answer; `TRUST_PROXY=1` checked (rate limits see the visitor's address, not Caddy's)
 - [ ] `BACKUP_KEY_ID` and `BACKUP_KEY_<id>` set; one backup written; off-site copy by cron; restore drill into a scratch database with equal row counts
 - [ ] `ALERT_WEBHOOK_URL` set and one test alert received
+- [ ] `node tools/smoke_admin.js https://api.<domain>`: every admin endpoint answers from the live database
 
 ### Fri 4 Dec: mail (needs B5)
 - [ ] Sending domain `mail.<domain>` added in the provider; DKIM, SPF and DMARC (`p=none`) records created at the DNS
@@ -69,6 +95,7 @@ Reference: `docs/RUNBOOK.md` (host setup, deploy, rollback, restore), `docs/DEPL
 ### Tue 8 Dec: website joins (needs B7, B8)
 - [ ] Website live on `<domain>`; `ALLOWED_ORIGINS`, `PUBLIC_BASE_URL`, `API_PUBLIC_URL` (and `REPORT_LINK_BASE` if split) set to the exact origins; redeploy
 - [ ] Meet clicks through every screen with `API_VALIDATION=report` on
+- [ ] Admin panel signed in to the live API (not the demo): users, sessions, bans and map show real rows; the website posts page views to `/api/track`
 
 ### Wed 9 Dec: front-end contract
 - [ ] `GET /api/admin/contract` read; mismatch list sent to Meet
@@ -85,11 +112,13 @@ Reference: `docs/RUNBOOK.md` (host setup, deploy, rollback, restore), `docs/DEPL
 - [ ] `API_VALIDATION=enforce` with `API_VALIDATION_ENFORCE=/api/auth,/api/me` once the mismatch list is empty
 - [ ] Security pass on the live address: headers, cookies (`Secure`, `HttpOnly`), CSRF from a foreign origin refused, admin login rate-limited
 - [ ] Uptime check on `/api/health` from outside, alerting to the owner
+- [ ] B12 done; any field a screen needs that the API lacks is added on the back end the same day
 
 ### Sat 12 Dec: full rehearsal
 - [ ] Fresh account: sign in, search, pay, report e-mail, PDF, refund path
 - [ ] Rollback drill: deploy the previous tag and back
 - [ ] Restore drill again from the off-site copy
+- [ ] The rehearsal account and purchase show up in admin Users, Sales, the map and Insights
 
 ### Sun 13 Dec
 - [ ] Buffer
@@ -108,3 +137,4 @@ Reference: `docs/RUNBOOK.md` (host setup, deploy, rollback, restore), `docs/DEPL
 
 ## Log
 - 30 Nov: plan written. PR 98 open.
+- 30 Nov, later: admin audit added (seed data is in the front end only; B12).
