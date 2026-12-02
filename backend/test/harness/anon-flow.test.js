@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const env = { ANTHROPIC_API_KEY:'k', AI_PERSONAL_DATA_ENGINES:'anthropic', PAYMENT_WEBHOOK_SECRET:'whsec', ACCESS_TOKEN_SECRET:'tok-secret', GSTIN: '27ABCDE1234F1Z5', RAZORPAY_KEY_ID:'rzp_test_id', RAZORPAY_KEY_SECRET:'key_secret',
-  ACCOUNTS_ENABLED:'on', ACCOUNTS_ANON_ACCESS:'on', ANON_TOKENS_PER_HOUR:'3', ANON_NETWORK_TOKENS_PER_HOUR:'12', AUTH_PEPPER:'x'.repeat(40), ACCOUNTS_ALLOW_MEMORY:'true', ACCOUNTS_DEV_ECHO:'on', PAYMENTS_ENABLED:'true',
+  ACCOUNTS_ENABLED:'on', ACCOUNTS_ANON_ACCESS:'on', SEARCH_SCOPE:'on', SCOPE_CLASSIFIER:'off', ANON_TOKENS_PER_HOUR:'3', ANON_NETWORK_TOKENS_PER_HOUR:'12', AUTH_PEPPER:'x'.repeat(40), ACCOUNTS_ALLOW_MEMORY:'true', ACCOUNTS_DEV_ECHO:'on', PAYMENTS_ENABLED:'true',
   RESEND_API_KEY:'re_test', DELIVERY_FROM:'ShelterKart <no-reply@shelterkart.test>', PUBLIC_BASE_URL:'https://shelterkart.test' };
 Object.assign(process.env, env);
 const RET=[['https://maharerait.maharashtra.gov.in/x','MahaRERA'],['https://a.com/1','A'],['https://b.com/2','B'],['https://c.com/3','C'],['https://d.com/4','D']];
@@ -40,6 +40,7 @@ const REFRE = /^SK-[A-Z0-9]{12}$/;
     async go(m, p, o = {}) { const r = await call(find(m, p), o.body, { headers: this.headers, params: o.params || {}, path: p, ip: this.ip, query: o.query || {} }); for (const c of r.cookies || []) { const [kv] = c.split(';'), i = kv.indexOf('='); jar[ip][kv.slice(0, i)] = kv.slice(i + 1); } return r; } });
   console.log('a signed-out visitor, tokens on');
   const v = visitor('5.5.5.5'); let last;
+  for (let i = 0; i < 4; i++) { const junk = await v.go('post', '/api/investigate', { body: { query: 'potato chips manufacturer', country: 'IN', market: 'India' } }); ok('an out-of-scope search ' + (i + 1) + ' is refused with 422 out_of_scope', junk.code === 422 && junk.body.code === 'out_of_scope'); }
   for (let i = 0; i < 3; i++) { last = await v.go('post', '/api/investigate', { body: { query: 'Hubtown Celeste ' + i, country: 'IN', market: 'India' } }); ok('search ' + (i + 1) + ' is let through without an account', last.code !== 401 && last.code !== 410); }
   const refOf = last.body && last.body.ref; ok('the search answers with a report reference', REFRE.test(String(refOf)));
   const blocked = await v.go('post', '/api/investigate', { body: { query: 'Hubtown Celeste 9', country: 'IN', market: 'India' } });

@@ -3,7 +3,8 @@
  * ShelterKart -- the AI engine layer. Vendor-neutral by design.
  *
  * Four agents use an AI model: research (three parallel passes with web search), the adviser, the document check, and
- * translation with its meaning check (roles: research, adviser, documents, translate, verify). Five engines can serve
+ * translation with its meaning check (roles: research, adviser, documents, translate, verify), and a fifth small caller, the search scope check (role scope, stage scope:
+ * one short classification of the typed query, on the free side like the preview sweep). Five engines can serve
  * them: Anthropic (Claude), OpenAI (ChatGPT models), Google (Gemini), xAI (Grok) and DeepSeek. NO engine is preferred
  * by name. For each agent the router takes the engines that are:
  *   - set up (an API key; the model is the setting, the per-agent setting, or the catalogue's default),
@@ -23,8 +24,9 @@
 const fs = require('fs'), path = require('path');
 const ADAPTERS = { anthropic: require('./anthropic'), openai: require('./openai'), gemini: require('./gemini'), xai: require('./xai'), deepseek: require('./deepseek') };
 const meter = require('./meter'), CAT = require('./catalog');
-const ROLES = ['research', 'adviser', 'documents', 'translate', 'verify'];
-const OP = { research: 'search', adviser: 'complete', documents: 'read', translate: 'complete', verify: 'complete' };
+const ROLES = ['research', 'adviser', 'documents', 'translate', 'verify', 'scope'];
+const OP = { research: 'search', adviser: 'complete', documents: 'read', translate: 'complete', verify: 'complete', scope: 'complete' };
+const FREE_SIDE = new Set(['sweep', 'scope']);                 // stages whose prompt holds only what the buyer typed: the free preview sweep and the search scope check
 const PERSONAL = new Set(['documents']);                 // agents that may carry a buyer's personal data
 const list = s => [...new Set(String(s || '').split(',').map(x => x.trim().toLowerCase()).filter(x => ADAPTERS[x]))];
 
@@ -55,7 +57,7 @@ function plan(role, env = process.env, op = OP[role], opts = { mediaType: 'image
   const bench = benchmarks(env), results = bench && bench.results && bench.results[role];
   const gated = Boolean(results && Object.keys(results).length) && env.AI_REQUIRE_BENCHMARK !== 'false';
   const personalOk = list(env.AI_PERSONAL_DATA_ENGINES);
-  const preview = Boolean(opts && opts.stage === 'sweep');
+  const preview = Boolean(opts && FREE_SIDE.has(opts.stage));
   const freeKey = list(env.AI_FREE_ENGINES), previewOnly = list(env.AI_PREVIEW_ENGINES), paidOnly = list(env.AI_PAID_ENGINES);
   const candidates = [], excluded = [];
   for (const id of ids) {
