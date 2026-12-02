@@ -64,6 +64,31 @@ function isOfficial(u) {
   return OFFICIAL_SUFFIX.test(h) || OFFICIAL_HOSTS.some(o => h === o || h.endsWith('.' + o));
 }
 
+// The broker tier (source ladder): vetted listing and broker sites, ranked below an official record and above the open web.
+// Each host was checked for its robots.txt on the date in the file; ShelterKart never crawls them, it only ranks what the search
+// provider already read. An absent "broker" key is an empty tier, so the file stays valid without it.
+const BROKER_HOSTS = ((TIER_RULES.broker && TIER_RULES.broker.hosts) || []).map(x => String(x).toLowerCase());
+
+function isBroker(u) {
+  const h = hostOf(u);
+  return Boolean(h) && !isOfficial(u) && BROKER_HOSTS.some(b => h === b || h.endsWith('.' + b));
+}
+
+/** The tier of one address: official, then broker, then the open web (social platforms are the bottom of the open web). */
+const TIER_RANK = { official: 3, broker: 2, web: 1, social: 0 };
+function tierOf(u) {
+  if (isOfficial(u)) return 'official';
+  if (isBroker(u)) return 'broker';
+  if (SOCIAL.test(hostOf(u))) return 'social';
+  return 'web';
+}
+/** The best tier among several addresses ('web' when there are none). */
+function bestTier(urls) {
+  let best = null;
+  for (const u of urls || []) { const t = tierOf(u); if (best === null || TIER_RANK[t] > TIER_RANK[best]) best = t; }
+  return best || 'web';
+}
+
 /** Tokens from the searched name, long enough to be distinctive. */
 function nameTokens(q) {
   return String(q || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]/g, ' ')
@@ -92,8 +117,9 @@ function isProjectNamedSite(u, query, developer) {
  * @param out        parsed model output: {project, sources[], findings[], conflicts[], gaps[]}
  * @param retrieved  Map(normalisedUrl -> {url, title}) of pages that ACTUALLY came back
  * @param query      the buyer's search, used for the microsite rule
+ * @param opts       { tiers: true } adds each finding's source tier (official, broker, web); omitted, the result is unchanged
  */
-function ground(out, retrieved, query) {
+function ground(out, retrieved, query, opts) {
   const developer = out && out.project && typeof out.project.developer === 'string' ? out.project.developer : '';
   const srcList = Array.isArray(out.sources) ? out.sources : [];
   const resolve = i => {
@@ -117,7 +143,7 @@ function ground(out, retrieved, query) {
       id: String(f.id || ''), topic: String(f.topic || 'other'),
       stance: ['positive', 'negative', 'neutral'].includes(f.stance) ? f.stance : 'neutral',
       claim: f.claim.trim().slice(0, 300), kind: f.kind, urls, lane: 'search'
-    }, query, developer);
+    }, query, developer, opts);
     if (suspicious && marked.mark === 'confirmed') { marked.mark = 'single'; marked.note = 'One of the pages behind this claim contains text resembling an instruction to an AI system. Downgraded pending review.'; }
     findings.push(marked);
   }
@@ -145,7 +171,7 @@ function ground(out, retrieved, query) {
 /** Decide a finding's mark from its sources -- the only place marks are set. */
 const SOCIAL = new RegExp(TIER_RULES.social.pattern);
 
-function markFinding(f, query, developer) {
+function markFinding(f, query, developer, opts) {
   const sites = new Set(f.urls.map(siteOf));
   let mark, note = '';
   if (f.urls.some(isOfficial)) mark = 'confirmed';
@@ -161,7 +187,12 @@ function markFinding(f, query, developer) {
   // "else" once captured the else and downgraded every finding to single.
   if (!note && f.urls.length && f.urls.every(u => SOCIAL.test(hostOf(u))))
     note = 'From social media or a forum: individual views, not verified facts.';
-  return { ...f, sites: sites.size, mark, note };
+  const out = { ...f, sites: sites.size, mark, note };
+  if (opts && opts.tiers) {
+    out.tier = bestTier(f.urls);
+    if (out.tier === 'broker' && !out.note) out.note = 'From a trusted listing or broker site: ranked above the open web and below an official record. A listing shows what is advertised, not what is registered.';
+  }
+  return out;
 }
 
 /* The developer's own website decides which statements count as the
@@ -205,4 +236,4 @@ function priceRange(p) {
   return { price_from: Math.round(from), price_to: Math.round(to), price_currency: cur };
 }
 
-module.exports = { norm, hostOf, siteOf, isOfficial, isProjectNamedSite, nameTokens, ground, markFinding, verifiedDeveloperSite };
+module.exports = { norm, hostOf, siteOf, isOfficial, isBroker, tierOf, bestTier, TIER_RANK, isProjectNamedSite, nameTokens, ground, markFinding, verifiedDeveloperSite };

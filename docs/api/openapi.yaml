@@ -4670,7 +4670,7 @@ components:
       schema: {type: string}
   responses:
     AuthRequired:
-      description: 'No valid session. Body `{ "ok": false, "code": "auth_required", "error": "Sign in to continue." }`.'
+      description: 'No valid session. Body `{ "ok": false, "code": "auth_required", "error": "Sign in to continue." }`. With `ACCOUNTS_ANON_ACCESS=on` the body also carries `reason`: `free_limit` (a signed-out visitor used up the free allowance) or `pdf_signup` (the free PDF needs an account); a signed-out visitor is also given a `sk_visitor` cookie. Never a count of what is left. See docs/accounts/ANON-ACCESS.md.'
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}

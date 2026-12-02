@@ -135,7 +135,7 @@ module.exports = function register(app, c) {
       });
     res.status(202).json({ ok: true, ref });
   }));
-  app.get('/api/investigate/:ref/events', ACCOUNTS.guard, ah(async (req, res) => {
+  app.get('/api/investigate/:ref/events', ACCOUNTS.meterView, ah(async (req, res) => {
     const ref = String(req.params.ref || ''); if (!REF_RE.test(ref)) return res.status(400).json({ ok: false });
     ACCOUNTS.touch(req, ref);
     const job = liveJobs.get(ref), full = await fullAccess(req, ref, req.query && req.query.t);
@@ -195,7 +195,7 @@ module.exports = function register(app, c) {
     try { price = priceView(brief, buyer); } catch { price = null; }
     res.send(PAGES.previewPage(brief.dossier, { ref, price, country: buyer.country, held: REVIEW.isHeld(brief), payments: paywallActive(process.env), pdf: PDF.available() }));
   }));
-  app.get('/api/report/:ref', ACCOUNTS.guard, reportReadLimiter, ah(async (req, res) => {
+  app.get('/api/report/:ref', ACCOUNTS.meterView, reportReadLimiter, ah(async (req, res) => {
     const ref = String(req.params.ref || '');
     if (!REF_RE.test(ref)) return res.status(400).json({ ok: false, error: 'Not a valid report reference.' });
     const brief = await briefFor(ref);
@@ -233,7 +233,7 @@ module.exports = function register(app, c) {
       throw e;
     }
   };
-  app.get('/r/:ref/preview.pdf', ah(async (req, res) => {
+  app.get('/r/:ref/preview.pdf', ACCOUNTS.meterPdf, ah(async (req, res) => {
     const ref = String(req.params.ref || '');
     const brief = REF_RE.test(ref) ? await briefFor(ref) : null;
     if (!brief || brief.kind !== 'dossier' || !brief.dossier) return res.status(404).json({ ok: false, error: 'That report was not found.' });

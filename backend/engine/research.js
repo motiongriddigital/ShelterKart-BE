@@ -343,7 +343,7 @@ async function _runResearch(input, { env = process.env, fetchImpl = globalThis.f
   try {
     const r = await withDeadline(searchLane(query, { location, marketLabel: mkt.label, languages: researchLanguages(market), env, fetchImpl }), timeLeft() - 12000);
     retrieved = r.retrieved; searches = r.searches;
-    g = ground(r.out, retrieved, query);
+    g = ground(r.out, retrieved, query, String(env.SOURCE_LADDER || '').toLowerCase() === 'on' ? { tiers: true } : undefined);
     if (!g.project.name) g.project.name = query;
     searchOk = true;
     // A pass that did not finish must never read as "nothing was found".
