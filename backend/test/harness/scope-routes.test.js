@@ -22,7 +22,7 @@ const state = () => ({ started: c.investigateDaily.count, jobs: c.liveJobs.size,
 (async () => {
   console.log('where the guard sits');
   const at = (r, f) => r.handlers.indexOf(f);
-  ok('POST /api/investigate: sign-in guard, then the scope guard, then the research limiter', at(inv, c.scopeGuardInvestigate) > at(inv, c.ACCOUNTS.guardStart) && at(inv, c.ACCOUNTS.guardStart) >= 0 && at(inv, c.scopeGuardInvestigate) < at(inv, c.researchLimiter));
+  ok('POST /api/investigate: the scope guard first (so a refused query never touches the signed-out token bucket), then the sign-in or token guard, then the research limiter', at(inv, c.scopeGuardInvestigate) >= 0 && at(inv, c.scopeGuardInvestigate) < at(inv, c.ACCOUNTS.guardStart) && at(inv, c.ACCOUNTS.guardStart) < at(inv, c.researchLimiter));
   ok('POST /api/research: sign-in guard, then the scope guard, then the research limiter', at(res, c.scopeGuardResearch) > at(res, c.ACCOUNTS.guard) && at(res, c.ACCOUNTS.guard) >= 0 && at(res, c.scopeGuardResearch) < at(res, c.researchLimiter));
   ok('the admin counters route exists', Boolean(find('get', '/api/admin/search/scope')));
 
