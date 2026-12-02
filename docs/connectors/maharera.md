@@ -11,6 +11,8 @@ Checked 2 December 2026 (15:36 to 15:37 UTC) from the build machine with `curl` 
 | `https://maharerait.maharashtra.gov.in/` (the registration portal) and its `/robots.txt` | The TLS handshake completes but the server sends an incomplete certificate chain (`openssl s_client`: "unable to verify the first certificate"; leaf issued to Maharashtra Real Estate Regulatory Authority by GlobalSign GCC R46 OV TLS CA 2025, intermediate not served). `curl` and the fetch tool refuse the connection. No page, no robots.txt, no terms were read. |
 | `https://maharerait.mahaonline.gov.in/` (the older host a secondary guide names) | Connection failed on port 443 after 7 seconds. |
 
+Re-checked later on 2 December 2026 (second pass, `docs/connectors/india-official-sources.md`): `maharerait.maharashtra.gov.in` still has the incomplete chain (`ssl_verify_result=20`); `maharera.maharashtra.gov.in` still answers 403 to `/robots.txt`; `maharerait.mahaonline.gov.in` and `maharera.mahaonline.gov.in` still refuse the connection. Nothing changed and nothing was bypassed.
+
 ## What a secondary source says (not verified)
 
 Guides by Housing.com and Homefirst (read through a web search, not through the portal) describe a public project search by registration number that needs no login, and say that opening a project's "original application" sends the visitor to an external page where a CAPTCHA is entered. We could not confirm either statement against the portal. A CAPTCHA step would on its own rule out an automated lookup.

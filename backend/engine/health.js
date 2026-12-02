@@ -159,6 +159,10 @@ const RERA_CANARIES = {
   'in-br': { name: '', ids: ['BRERAP00923-1/607/R-783/2019'], expectId: 'BRERAP00923-1/607/R-783/2019' },
   'in-ap': { name: '', ids: ['P04290052110'], expectId: 'P04290052110' },
   'in-hr': { name: '', ids: ['RERA-PKL-416-2019'], expectId: 'RERA-PKL-416-2019' },
+  'in-as': { name: '', ids: ['RERAA KM 100 OF 2022-2023'], expectId: 'RERAA KM 100 OF 2022-2023' },
+  'in-jk': { name: '', ids: ['RERA-JK-JMU-6-2026'], expectId: 'RERA-JK-JMU-6-2026' },
+  'in-cg': { name: '', ids: ['PCGRERA160218000001'], expectId: 'PCGRERA160218000001' },
+  'in-tr': { name: '', ids: ['PRTR01200001'], expectId: 'PRTR01200001' },
 };
 
 /** Run one market's canary. Never throws. */

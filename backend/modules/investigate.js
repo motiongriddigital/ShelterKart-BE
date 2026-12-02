@@ -19,6 +19,10 @@ const { adminAuth } = require('../middleware/adminAuth');
 const { ah } = require('../middleware/asyncHandler');
 const { stripPII } = require('../lib/pii');
 const PDFMAIL = require('../engine/pdfMail');
+const CS = require('../engine/countryScope');
+const DEVCHK = require('../engine/developerCheck');
+const LADDER = require('../engine/sourceLadder');
+const { MARKETS } = require('../engine/markets');
 const DELIVERY = require('../engine/delivery');
 const { normEmail } = require('../accounts/secrets');
 
@@ -87,10 +91,62 @@ module.exports = function register(app, c) {
     res.send(PAGES.startPage({ botGuard: BOT.enabled(process.env), country: (await buyerOf(req)).country }));
   }));
   app.get('/assets/report-live.js', (req, res) => { res.set({ 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=300' }); res.send(PAGES.SCRIPT); });
-  app.post('/api/investigate', scopeGuardInvestigate, ACCOUNTS.guardStart, researchLimiter, ah(async (req, res) => {
-    const b = req.body || {};
-    const query = String(b.query || '').trim(), location = String(b.location || '').trim().slice(0, 120), country = PRICING.cleanCode(b.country) || '';
+  /* SEARCH_COUNTRY_STRICT=on: the selected country is a rule. The answer for a search that finds nothing in it (and the cards for what was found elsewhere): docs/search/COUNTRY-STRICT.md. */
+  const strictOn = () => CS.enabled(process.env);
+  const indexHitsFor = (query, selIso) => {
+    const out = [];
+    try { for (const m of Object.keys(MARKETS)) { if ((CS.normalizeCountry(m) || {}).iso === selIso) continue; const r = SEARCH.index.match({ query, location: '', market: m, limit: 2 }); for (const cand of (r && r.candidates) || []) if (cand.score >= 0.6) out.push({ name: cand.name, developer: cand.developer, city: cand.city, country: m, url: (cand.source && cand.source.url) || '' }); } } catch { /* the index only adds suggestions */ }
+    return out;
+  };
+  const notFoundFor = (job, d, sel) => {
+    const cc = (d && d.countryCheck) || { status: 'unverified' }, st = job.inv && job.inv.state ? job.inv.state : null, p = (st && st.project) || {};
+    const found = cc.status === 'other_country' && p.name ? { name: p.name, developer: p.promoter_legal_name, location: p.location, country: (cc.found || [])[0] || p.country, url: ((d.sources || [])[0] || {}).url, brand: p.brand, registration_ids: p.ids || [] } : null;
+    const cards = CS.suggestions({ selected: sel, query: job.input.query, found, elsewhere: (d && d.elsewhere) || (job.saved && job.saved.state && job.saved.state.elsewhere) || [], indexHits: indexHitsFor(job.input.query, sel.iso) });
+    const where = cc.status === 'other_country' ? (cc.found || []).map(c => CS.nameOf(c)).join(' or ') : '';
+    const message = cc.status === 'other_country' ? `We found "${p.name || job.input.query}" in ${where}, not in ${sel.name}.`
+      : cc.status === 'wrong_location' ? `We found a project with that name, but not in ${job.input.location}.`
+      : cc.status === 'wrong_name' ? `The closest project we found does not match "${job.input.query}".`
+      : `We could not find a project called "${job.input.query}" in ${sel.name}.`;
+    return { country: { iso: sel.iso, name: sel.name }, query: job.input.query, location: job.input.location || '', reason: cc.status, message, suggestions: cards };
+  };
+  /* A search that cannot go on without a choice (nothing in the country, or several companies of one name) is a job with no investigation behind it: it is kept
+     so the confirm route can find the cards, and it makes no report and no PDF. */
+  function choiceJob(input, status, patch) {
+    const ref = DOSSIER_BRIEF.newRef(), job = { ref, input, status, listeners: new Set(), events: [], contact: null, paid: false, costUsd: 0, capUsd: null, createdAt: Date.now(), inv: null, saved: null, ...patch };
+    liveJobs.set(ref, job); persistJob(job); return job;
+  }
+  const reraFn = () => { try { const RS = require('../engine/reraStates'); return LADDER.enabled(process.env) && typeof RS.findPromoters === 'function' ? name => RS.findPromoters(name, { http: c.registryHttp, env: process.env }) : null; } catch { return null; } };
+  const registryFn = () => {
+    if (!LADDER.enabled(process.env) || !c.registryHttp) return null;
+    const { CONNECTORS } = require('../engine/registry');
+    return async (name, iso) => { const conn = CONNECTORS[LADDER.COUNTRY_CONNECTOR[iso]]; if (!conn || conn.disabled) return []; const r = await conn.lookup(name, { http: c.registryHttp, env: process.env, ids: [] }); return r && r.match && r.match.name ? [{ legalName: r.match.name, id: r.match.id, url: r.match.url, sourceLabel: 'Company register' }] : []; };
+  };
+  async function startInvestigation(req, res, b, confirmed = null) {
+    const query = String(b.query || '').trim(), location = String(b.location || '').trim().slice(0, 120);
+    let country = PRICING.cleanCode(b.country) || '', sel = null;
     if (query.length < 3 || query.length > 120) return res.status(400).json({ ok: false, error: 'Name the project, in 3 to 120 characters.' });
+    if (strictOn()) {
+      sel = CS.normalizeCountry(b.country);
+      if (!sel) return res.status(400).json({ ok: false, code: 'country_required', error: 'Choose the country the property is in.' });
+      country = sel.iso;
+      const clash = CS.locationConflict({ selected: sel, location });
+      if (clash) return res.status(422).json({ ok: false, code: 'location_country_mismatch', error: `${location} is not in ${sel.name}. Change the country or the location.`, country: sel.iso, location, locationCountries: clash.countries.map(c => ({ iso: c, name: CS.nameOf(c) })) });
+    }
+    let entity = (confirmed && confirmed.entity) || null;
+    const wantsDeveloper = DEVCHK.enabled(process.env) && !entity && (b.searchFor === 'developer' || (b.searchFor !== 'project' && ((req.scopeVerdict && req.scopeVerdict.kind === 'developer') || DEVCHK.looksLikeDeveloper(query))));
+    if (wantsDeveloper) {
+      const r = await DEVCHK.resolve({ query, selected: sel, location }, { index: SEARCH.index, rera: reraFn(), registry: registryFn() }).catch(() => ({ status: 'none', candidates: [], elsewhere: [], coverage: { asked: [], failed: [] } }));
+      const here = { iso: sel ? sel.iso : '', name: sel ? sel.name : '' };
+      if (r.status === 'needs_confirmation') {
+        const job = choiceJob({ query, location, country, market: String(b.market || '').slice(0, 60), searchFor: 'developer' }, 'needs_confirmation', { confirm: { kind: 'developer', message: 'More than one company has this name. Which one are you looking for?', query, location, country: here, candidates: r.candidates } });
+        return res.json({ ok: true, ref: job.ref, state: 'needs_confirmation', confirm: job.confirm });
+      }
+      if (r.status === 'confirmed') entity = r.entity;
+      else if (sel && r.elsewhere.length && !r.candidates.length) {
+        const job = choiceJob({ query, location, country, market: String(b.market || '').slice(0, 60), searchFor: 'developer' }, 'not_found_in_country', { notFound: { country: here, query, location, reason: 'other_country', message: `We could not find a developer called "${query}" in ${sel.name}.`, suggestions: r.elsewhere } });
+        return res.json({ ok: true, ref: job.ref, state: 'not_found_in_country', notFound: job.notFound });
+      }
+    }
     const paused = pausedReason(process.env, country.toLowerCase());
     if (paused) return refuse(res, 'paused', { text: paused });
     const key = DOSSIER_BRIEF.keyOf(query, location, country), seen = liveIndex.get(key);
@@ -120,14 +176,31 @@ module.exports = function register(app, c) {
     investigateDaily.count++; investigateDaily.byMarket[mk] = (investigateDaily.byMarket[mk] || 0) + 1;
     if (who) countUserStart(who.id);
     try { FP.started(); } catch { /* counters are optional */ }
-    const ref = DOSSIER_BRIEF.newRef(), input = { query, location, country, market: String(b.market || '').slice(0, 60) };
+    const ref = DOSSIER_BRIEF.newRef(), input = { query, location, country, market: String(b.market || '').slice(0, 60), ...(entity ? { entity } : {}), ...((entity || wantsDeveloper) ? { searchFor: 'developer' } : {}), ...(confirmed ? { confirmedFrom: confirmed.ref } : {}) };
     ACCOUNTS.touch(req, ref);
     registerBrief(DOSSIER_BRIEF.briefOf({ ref, query, location, country, marketLabel: input.market, phase: 'starting' }));
     liveIndex.set(key, { ref, at: Date.now() });
     const job = newLiveJob(ref, input); job.key = key;
     try { SEARCH.observeInvestigate({ query: stripPII(query), location: stripPII(location), market: SEARCH.marketOfCountry(country), reused: false }); } catch {}   // the new search, in the shadow
     job.inv.sweep({ panel: previewPanel() })
-      .then(() => { if (emptyFirstLook(job.inv && job.inv.dossier)) throw new Error('the first look found nothing'); job.status = 'preview'; indexPreview(job, job.inv && job.inv.dossier); persistJob(job); makePreviewPdf(ref); if (job.paid) completeLive(job); getByRefAsync(ref).then(b => SEARCH.afterInvestigation(b, SEARCH.marketOfCountry(country))).catch(() => {}); })
+      .then(() => {
+        const d0 = job.inv && job.inv.dossier, cc = d0 && d0.countryCheck;
+        if (sel && input.searchFor !== 'developer' && (!cc || !cc.accept)) {   // nothing in the selected country: no report, no PDF, no further spend; the buyer is shown where it was found instead
+          job.notFound = notFoundFor(job, d0, sel); job.status = 'not_found_in_country';
+          try { FP.refused('not_found_in_country'); } catch { /* counters are optional */ }
+          persistJob(job); liveEmit(job, { type: 'not_found', notFound: job.notFound });
+          return;
+        }
+        if (input.searchFor === 'developer' && !entity && DEVCHK.enabled(process.env)) {   // nobody could check the name before the first look: score what the first look found, and stop before any PDF if it is not a developer
+          const st = job.inv && job.inv.state, v = DEVCHK.scoreAfterFirstLook({ query, entities: (st && st.entities) || [], project: { ...(st && st.project), promoter_legal_name: st && st.project && st.project.promoter_legal_name }, sources: ((d0 && d0.sources) || []).map(x => x.url) });
+          if (!v.isDeveloper) {
+            job.notFound = { country: sel ? { iso: sel.iso, name: sel.name } : null, query, location, reason: 'not_a_developer', confidence: v.confidence, message: `We could not confirm that "${query}" is a builder or developer. Check the spelling, or search for a project name instead.`, suggestions: [] };
+            job.status = 'not_found_in_country'; persistJob(job); liveEmit(job, { type: 'not_found', notFound: job.notFound }); return;
+          }
+        }
+        if (input.searchFor === 'developer') c.releaseDossier(job);
+        if (emptyFirstLook(d0)) throw new Error('the first look found nothing'); job.status = 'preview'; indexPreview(job, job.inv && job.inv.dossier); persistJob(job); makePreviewPdf(ref); if (job.paid) completeLive(job); getByRefAsync(ref).then(b => SEARCH.afterInvestigation(b, SEARCH.marketOfCountry(country))).catch(() => {});
+      })
       .catch(e => {
         const note = PS.failureNote('engines_unavailable');
         job.status = 'failed'; job.failReason = note.reason; job.previewFailedAt = Date.now();
@@ -136,7 +209,20 @@ module.exports = function register(app, c) {
         persistJob(job); console.error('[investigate] sweep failed for ' + ref + ':', e && e.message);
         liveEmit(job, { type: 'error', message: note.error, reason: note.reason, retryAt: note.retryAt });
       });
-    res.status(202).json({ ok: true, ref });
+    res.status(202).json({ ok: true, ref, ...(confirmed ? { confirmedFrom: confirmed.ref } : {}) });
+  }
+  app.post('/api/investigate', scopeGuardInvestigate, ACCOUNTS.guardStart, researchLimiter, ah((req, res) => startInvestigation(req, res, req.body || {})));
+  /* "Is this what you were looking for?": the buyer picks one of the cards of a search that found nothing in their country. It starts a new search for that
+     project in ITS country; the first search made no report and no PDF. A confirmed search is a search: it spends a token and counts against the caps like one. */
+  app.post('/api/investigate/:ref/confirm', ACCOUNTS.guardStart, researchLimiter, ah(async (req, res) => {
+    const ref = String(req.params.ref || ''); if (!REF_RE.test(ref)) return res.status(400).json({ ok: false, error: 'Not a valid report reference.' });
+    const job = liveJobs.get(ref), cards = job && (job.status === 'needs_confirmation' ? (job.confirm && job.confirm.candidates) : job.status === 'not_found_in_country' ? (job.notFound && job.notFound.suggestions) : null);
+    if (!job || !cards) return res.status(404).json({ ok: false, code: 'nothing_to_confirm', error: 'There is no search waiting for a choice.' });
+    const want = String((req.body && (req.body.choiceId || req.body.suggestionId || req.body.candidateId)) || ''), pick = cards.find(x => x.id === want);
+    if (!pick) return res.status(400).json({ ok: false, code: 'unknown_choice', error: 'Choose one of the options listed.' });
+    const dev = pick.kind === 'developer';
+    return startInvestigation(req, res, { query: pick.name, location: pick.city, country: pick.country, market: pick.countryName, ...(dev ? { searchFor: 'developer' } : {}) },
+      { ref, ...(dev ? { entity: { legalName: pick.name, city: pick.city, state: pick.state, country: pick.country, registrationId: pick.registrationId, projects: pick.projects } } : {}) });
   }));
   app.get('/api/investigate/:ref/events', ACCOUNTS.meterView, ah(async (req, res) => {
     const ref = String(req.params.ref || ''); if (!REF_RE.test(ref)) return res.status(400).json({ ok: false });
@@ -184,6 +270,8 @@ module.exports = function register(app, c) {
     res.set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
     const brief = REF_RE.test(ref) ? await briefFor(ref) : null;
     if (!brief || brief.kind !== 'dossier') return res.status(404).send(PAGES.startPage({ botGuard: BOT.enabled(process.env) }).replace('Know who you are paying, before you pay.', 'That report was not found. Start a new one.'));
+    const nf = liveJobs.get(ref);
+    if (nf && nf.status === 'not_found_in_country' && nf.notFound) return res.status(404).send(PAGES.startPage({ botGuard: BOT.enabled(process.env) }).replace('Know who you are paying, before you pay.', escHtml(nf.notFound.message) + ' Go back to the search to pick the project you meant.'));
     if (!brief.dossier) return res.send(PAGES.workingPage({ ref, query: brief.project.name }));
     ACCOUNTS.touch(req, ref);
     const t = String((req.query && req.query.t) || '');
@@ -203,6 +291,8 @@ module.exports = function register(app, c) {
     if (!REF_RE.test(ref)) return res.status(400).json({ ok: false, error: 'Not a valid report reference.' });
     const brief = await briefFor(ref);
     const failedJob = liveJobs.get(ref);
+    if (failedJob && failedJob.status === 'not_found_in_country' && failedJob.notFound) { res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' }); return res.json({ ok: true, ready: false, state: 'not_found_in_country', ref, phase: 'not_found', notFound: failedJob.notFound }); }
+    if (failedJob && failedJob.status === 'needs_confirmation' && failedJob.confirm) { res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' }); return res.json({ ok: true, ready: false, state: 'needs_confirmation', ref, phase: 'needs_confirmation', confirm: failedJob.confirm }); }
     if ((!brief || brief.kind !== 'dossier') && !(failedJob && failedJob.status === 'failed' && !failedJob.paid && failedJob.previewFailedAt)) return res.status(404).json({ ok: false, error: 'That report was not found.' });
     res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
     if (failedJob && failedJob.status === 'failed' && !failedJob.paid && (failedJob.previewFailedAt || !(brief && brief.dossier))) {

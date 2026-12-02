@@ -72,7 +72,7 @@ function rulesVerdict({ query, location = '', country = '' }, { data = loadData(
   if (index) {
     try { const mk = marketsFor(country, markets); for (const m of mk) { const r = index.match({ query: q, location, market: m, limit: 1 }); if (r && r.ok && r.candidates.length) return { ok: true, via: 'index', reason: 'known_project', kind: 'project' }; } } catch { /* the index never decides alone */ }
   }
-  if (weak && !deny) return { ok: true, via: 'rules', reason: 'property_style_word', kind: 'project' };
+  if (weak && !deny) { const devOnly = ws.some(w => w.length >= 4 && data.devs.has(w)) && !hit(data.weak, data.nativeWeak); return { ok: true, via: 'rules', reason: devOnly ? 'known_developer' : 'property_style_word', kind: devOnly ? 'developer' : 'project' }; }   // a known developer name alone is a developer search (engine/developerCheck.js takes it from here)
   if (deny && !weak) return no('off_topic', 'off_topic');
   const toks = ws.filter(w => w.length >= 2), latin = toks.filter(w => LATIN.test(w));
   if (!deny && toks.length && latin.length === toks.length && latin.every(mash)) return no('gibberish', 'gibberish');
