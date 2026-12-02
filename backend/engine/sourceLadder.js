@@ -114,7 +114,7 @@ function registryFrom({ connectors, http, env = process.env, bulk }) {
     const r = await c.lookup(name || '', { http, env, ids, bulk });
     if (!r || !Array.isArray(r.findings) || !r.findings.length) return { facts: [], pages: [] };
     const facts = r.findings.filter(f => f && f.claim && Array.isArray(f.urls) && f.urls.length)
-      .map(f => ({ area: FINDING_AREA[f.topic] || 'other', claim: f.claim, kind: 'fact', sources: f.urls, foundBy: ['registry:' + c.market], round: 0 }));
+      .map(f => ({ area: FINDING_AREA[f.topic] || 'other', claim: f.claim, kind: 'fact', sources: f.urls, foundBy: ['registry:' + c.market], round: 0, ...(f.lead ? { lead: true } : {}) }));
     return { facts, pages: r.pages || [] };
   };
 }
