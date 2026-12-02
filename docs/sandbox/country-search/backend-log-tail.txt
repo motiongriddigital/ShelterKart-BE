@@ -1,0 +1,8 @@
+[pricing] book 2026-10.2; on sale in 0 countries: none (set GSTIN for India; RAZORPAY_INTERNATIONAL=true and a tax profile for others)
+[pricing] the price book's exchange rates are 159 days old (from 2026-06-26; the limit is 45). Run tools/fetch_fx.js and review the candidate.
+[config] ACCESS_TOKEN_SECRET must be set and at least 32 characters: it signs report access tokens, and without it the paywall is switched off. (not enforced outside production)
+[config] QUOTE_SECRET must be set and at least 32 characters: it signs the prices buyers are quoted. (not enforced outside production)
+[config] DATABASE_URL is not set: reports, purchases and sign-ins would live in memory and be lost on every restart. (not enforced outside production)
+[config] ALLOWED_ORIGINS is not set: list the website addresses allowed to call this API, comma separated. (not enforced outside production)
+[persistence] DATABASE_URL not set: reports live in memory only and are lost on restart.
+ShelterKart API listening on port 4000

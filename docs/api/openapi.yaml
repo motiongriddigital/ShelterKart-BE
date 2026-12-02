@@ -755,6 +755,32 @@ paths:
                   reason: {type: string, enum: [paused, daily_cap, daily_budget, market_cap]}
                   error: {type: string}
                   retryAt: {type: string, format: date-time, description: 'A hint, not a promise.'}
+  /api/investigate/{ref}/confirm:
+    post:
+      operationId: confirmInvestigationChoice
+      tags: [Pages]
+      summary: Choose one of the cards of a search that found nothing in the selected country, or of several companies of one name
+      description: |
+        Only for a reference whose report call answered `state: not_found_in_country` or `state: needs_confirmation` (SEARCH_COUNTRY_STRICT, SEARCH_DEVELOPER_CHECK). Body `{ "choiceId": "<card id>" }`. Starts a NEW search for the chosen card, in the card's own country; the first reference never gets a report or a PDF. It is a search: it spends the same token and counts against the same caps. Cards, states and examples: docs/api/COUNTRY-DEVELOPER-SEARCH-CONTRACT.md.
+      security: []
+      x-source: backend/modules/investigate.js:confirm
+      parameters:
+        - {$ref: '#/components/parameters/RefPath'}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [choiceId]
+              properties:
+                choiceId: {type: string}
+      responses:
+        '202':
+          description: 'The confirmed search started. Body `{ ok, ref, confirmedFrom }`: poll the new `ref`.'
+        '400': {description: 'Not a valid reference, or `unknown_choice`: the id is not one of the cards.'}
+        '401': {$ref: '#/components/responses/AuthRequired'}
+        '404': {description: '`nothing_to_confirm`: the reference is not waiting for a choice.'}
+        '429': {description: A search limit applies as for any search.}
   /api/investigate/{ref}/events:
     get:
       operationId: streamInvestigationEvents

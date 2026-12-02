@@ -25,6 +25,7 @@ function create({ limiter = null, state = SCOPE.shared, index = null, markets, e
       if (known && await known(req, b)) { state.count(true, 'known', ''); return next(); }
       const v = await check({ query, location: String(b.location || '').trim().slice(0, 120), country: String(countryOf(b) || '') },
         { env: env(), state, index, markets, engines, beforeClassify: () => passLimiter(limiter, req, res) });
+      req.scopeVerdict = v;   // the kind of search it is (project, developer, registration...) is read by the developer check
       if (v.via === 'limited') return;
       if (v.ok) return next();
       const data = SCOPE.loadData();

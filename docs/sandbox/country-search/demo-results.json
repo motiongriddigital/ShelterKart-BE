@@ -1,0 +1,41 @@
+{
+ "mode": "demo",
+ "at": "2026-12-02T18:27:13.917Z",
+ "results": [
+  {
+   "label": "the sample cards list the selected country first: UK shows London and not Mumbai or Dubai",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "label": "UK picked, an Indian sample typed: \"Not found in United Kingdom\" and a card for India, not the Indian report",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "label": "confirming the card opens the sample report of that project, in its own country",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "label": "a UK sample typed with the UK picked opens straight away",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "label": "India picked: Sky Villas lists only the Indian records (Mumbai, Pune) and none from Dubai",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "label": "United States picked: nothing in the US, so \"not found\" with cards for India and Dubai",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "label": "no script errors in the page",
+   "ok": true,
+   "extra": ""
+  }
+ ]
+}
