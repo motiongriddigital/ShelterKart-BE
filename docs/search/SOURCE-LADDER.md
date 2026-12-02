@@ -1,0 +1,67 @@
+# The source ladder
+
+Built 2 December 2026. The client's rule for the search layer: official and government sources first, then trusted brokers and listing sites, then the open web, and the open web only when the first two found nothing. Before anything reaches the PDF the data is analysed: basic for free users, deep (with an AI research pass) for premium users.
+
+Switch: `SOURCE_LADDER=off|on` (`backend/.env.example`). **Off is the default and nothing changes**: with it off, the investigator's dossiers and engine calls were compared with `origin/main` for both preview modes and the hashes were identical, and `backend/test/sourceladder-investigator.test.js` pins that no ladder text, `ladder` or `analysis` field appears.
+
+## The tiers (who is premium, who is free)
+
+The tier follows the path the investigation is on, not a flag a caller can set.
+
+| | Free (the preview) | Premium (the paid completion) |
+| --- | --- | --- |
+| Where | `sweep()` in `engine/investigator.js` | `complete()` |
+| Ladder depth | first-look prompt, `stage: "sweep"`, the preview budget and panel | full prompt told what the first look found, `stage: "deep"`, `INVESTIGATE_DEEP_*` budget, then the usual lead rounds, reviewer and questions |
+| Engines | the preview stage only: the one stage a free-tier engine may serve (`docs/ai-tiers.md`) | paid engines only (`deep`, `analysis`, `leads`, `reviewer`, `questions`) |
+| Final analysis | basic, in code, **no AI call** | deep, in code, plus one AI research pass (`stage: "analysis"`, role `verify`) |
+
+## The rungs (`engine/sourceLadder.js`)
+
+1. **official**: the registry connectors (when the promoter is already known; `SOURCE_LADDER=on` passes the egress-guarded registry client in `services/liveReports.js`), then an AI search told to cite only official hosts. Official means the grounding list (`data/source-tiers.json`: `.gov` suffixes, exchanges, registers) or the dossier's list that decides "verified".
+2. **broker**: only if rung 1 produced nothing usable. The search is told to use only the vetted hosts of the buyer's country. A country with no vetted host skips the rung.
+3. **open**: only if rungs 1 and 2 produced nothing usable.
+
+A rung is **usable** when at least one finding survives the code filter: it must cite an address of that rung's tier that the engine's search **actually returned** (a cited page nobody retrieved counts for nothing), so a prompt that is ignored cannot slip a broker page into the official rung. The broker rung also admits official pages it happens to return. A rung that throws counts as empty and the error is recorded in the trace (`dossier.ladder`, `state.ladder`). If every rung that ran failed, the free sweep fails like any outage (the existing "engines unavailable" path); a premium ladder that fails is recorded and the paid report continues from the first look. A spending stop prevents any further rung.
+
+Web text stays evidence, never instructions: the ladder only filters by host; the injection scan, the grounding gate and the verdict filter still apply to everything.
+
+## The broker tier (`data/source-tiers.json`, key `broker`; read by `engine/grounding.js`)
+
+`isBroker`, `tierOf` (official, broker, web, social), `bestTier`, `TIER_RANK`. With `{ tiers: true }` (set by `SOURCE_LADDER=on`, also in the older research lane) a marked finding carries `tier`, and a broker-sourced finding gets a note saying it ranks above the open web and below an official record. Marks (`confirmed`, `reported`, `single`...) are unchanged: a listing shows what is advertised, not what is registered, so a broker page never earns "confirmed".
+
+Vetted hosts, checked 2 December 2026 (robots.txt read; ShelterKart never crawls these sites, the tier only ranks pages the search provider already returned):
+
+| Country | Host | robots.txt on 2 Dec 2026 |
+| --- | --- | --- |
+| India | magicbricks.com | `User-agent: *` blocks only admin, profile, search-by and map paths; explicitly allows OAI-SearchBot, PerplexityBot, ClaudeBot, Claude-SearchBot and others; blocks a few SEO crawlers. |
+| India | housing.com | `User-agent: *` blocks search-result, agent, profile and tracking paths, not project pages. |
+| UAE | propertyfinder.ae | `User-agent: *` blocks search-query and ajax paths; blocks named scrapers and offline-copiers entirely. |
+| UAE | bayut.com | `User-agent: *` blocks app, search and community paths; blocks three named SEO bots entirely. |
+| Singapore | 99.co | `User-agent: *` blocks api, account, ajax and a few path groups; blocks TrovitBot entirely. |
+
+**Not listed, and why** (also in the file's `pending` list): `99acres.com`, `squareyards.com`, `zoopla.co.uk`, `propertyguru.com.sg` answered 403 to every automated request for robots.txt (also through the fetch tool), so their rules could not be read; `rightmove.co.uk`'s robots.txt was read and disallows GPTBot and CCbot for the whole site, which conflicts with an OpenAI-served engine reading it. The client named 99acres: a person must read its robots.txt and terms, then add it to `hosts` and `byCountry.IN` (a method change: dated, reviewed). **The terms of use of the listed hosts were not read**; a lawyer reads them before the switch goes on.
+
+## MahaRERA
+
+Not built: the portal blocks automated access and could not be read. Registered switched off (`DISABLED_CONNECTORS.mh`). Evidence and what to do next: `docs/connectors/maharera.md`.
+
+## The final analysis (`engine/analysis.js`)
+
+Runs on every snapshot of the dossier, so the PDF built from it always has it (`dossier.analysis`).
+
+- **basic**: findings counted by the rank of their best source, the source mix, which rung supplied the data, what is thin, one headline sentence. Code only.
+- **deep**: the basic parts plus each disagreement read by source rank, listing-versus-record gaps, findings resting only on the open web, official coverage against the country playbook's checklist, and the AI notes. The AI pass (`researchPrompt`, `acceptResearch`) is a paid stage; a note is kept only if it cites a page already in the report, carries no instruction-like text and gives no verdict (the dossier's verdict filter plus a stricter one for "you should buy"). If the engines are down the report is still complete with the code-made deep analysis, and the failure is recorded.
+
+In the PDF: the full report gets a "Final analysis" section (before "What we found", named in the contents); the free preview PDF gets a short "How the sources stack up" box, built from the headline only (`freeView` whitelist), so no paid content reaches it.
+
+Settings: `SOURCE_LADDER_ANALYSIS_TOKENS` (6000) and `SOURCE_LADDER_ANALYSIS_PANEL` (1).
+
+## Tests
+
+`backend/test/sourceladder.test.js` (ordering, the code filter, tiers, MahaRERA, analysis) and `backend/test/sourceladder-investigator.test.js` (the ladder in the investigator, stages, the PDF, the switch off).
+
+## Not done or not verified
+
+- No real AI engine was called: every test uses a simulated panel. Whether engines honour "official only" prompts (the code filter does not depend on it) and what the ladder costs in practice are unmeasured.
+- The registry connectors join the official rung only when the promoter is already known, so the free preview mostly relies on the official-hosts search; premium gets the connectors after the first look. India's connector (IBBI) answers only by company number.
+- The reportView JSON (the website's `PropertyReport`) does not carry `analysis` or `ladder` yet; the front end needs no change, but showing it on the page is a later step.

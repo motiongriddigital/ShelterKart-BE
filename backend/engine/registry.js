@@ -585,4 +585,22 @@ const latviaUr = {
 const CONNECTORS = { gb: companiesHouse, fr: franceSirene, no: norwayBrreg, sg: singaporeAcra, fi: finlandPrh, cz: czechAres, au: australiaAbr,
                      ie: irelandCro, tw: taiwanGcis, in: indiaIbbi, pl: polandKrs, us: unitedStatesEdgar, lv: latviaUr };
 
-module.exports = { CONNECTORS, nameScore, queryVariants, pickBest, clean };
+/* ------------------------------------------------------------ INDIA, MAHARASHTRA (registered, switched off) */
+// MahaRERA, the Maharashtra real-estate regulator: the official record for a Mumbai project. NOT built: on 2 Dec 2026 the main site
+// (maharera.maharashtra.gov.in) answered 403 to every automated request, including its robots.txt; the registration portal
+// (maharerait.maharashtra.gov.in) serves an incomplete certificate chain, its older host (maharerait.mahaonline.gov.in) did not
+// answer, and a secondary source says the "original application" view asks for a CAPTCHA. With no response shape seen from the
+// official source and no confirmed right to automated access, a parser would be a guess (see the header). The evidence is in
+// docs/connectors/maharera.md. It sits in DISABLED_CONNECTORS, not CONNECTORS: it adds no host to the egress allow-list, no health
+// canary and no lookup, and it never touches the network. The source ladder's official rung reaches MahaRERA pages only through
+// the search lane restricted to official hosts (*.gov.in counts as official).
+const indiaMahaRera = {
+  market: 'in-mh',
+  hosts: [],
+  disabled: true,
+  byIdOnly: true,
+  async lookup() { return { skipped: 'MahaRERA connector is switched off: the portal blocks automated access (docs/connectors/maharera.md)' }; }
+};
+const DISABLED_CONNECTORS = { mh: indiaMahaRera };
+
+module.exports = { CONNECTORS, DISABLED_CONNECTORS, nameScore, queryVariants, pickBest, clean };

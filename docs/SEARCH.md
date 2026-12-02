@@ -37,3 +37,6 @@ Saved in `SEARCH_DATA_DIR` (or `SOCIAL_DATA_DIR`). Until the index has projects,
 ## Not done (the second step)
 Pasted links, brochure and photo reading, map and "near me", per-market playbooks with locality gazetteers and ID formats,
 and a registry import. The rates above are measured on fictional projects; real rates need real queries from the shadow.
+
+## Source order (SOURCE_LADDER)
+Behind `SOURCE_LADDER=on` (default off), research reads official sources first, then trusted listing and broker sites, then the open web only when the first two found nothing; free and premium run the same ladder at different depth, with a final analysis before the PDF. See `docs/search/SOURCE-LADDER.md`.

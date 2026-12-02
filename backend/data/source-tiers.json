@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "Which sites count as official, and which as social or forum. The grounding code reads this file. A change here changes how findings are marked, so it is a method change: reviewed, dated and published with its reason.",
+  "note": "Which sites count as official, and which as social or forum. The grounding code reads this file. A change here changes how findings are marked, so it is a method change: reviewed, dated and published with its reason. The broker tier was added on 2026-12-02 for the source ladder.",
   "official": {
     "suffixPattern": "(\\.gov|\\.gov\\.(in|uk|au|sg|ae|ie|ph|my|za|br|tw|hk|lv|cz|ee|lt|pl|sa|qa|bh|om|th|cn|lk|bd|np|pk|eg|ng|ke)|\\.gouv\\.fr|\\.govt\\.nz|\\.gc\\.ca|\\.go\\.jp|\\.go\\.kr|\\.gob\\.(ar|bo|cl|ec|es|gt|hn|mx|ni|pa|pe|py|sv|uy|ve)|\\.nic\\.in|\\.europa\\.eu)$",
     "hosts": [
@@ -32,5 +32,56 @@
   "social": {
     "pattern": "(^|\\.)(youtube\\.com|youtu\\.be|instagram\\.com|tiktok\\.com|facebook\\.com|reddit\\.com|quora\\.com|x\\.com|twitter\\.com|threads\\.net)$",
     "reason": "Platforms where individual views are posted. A finding sourced only here is marked as what people say, never as a fact."
+  },
+  "broker": {
+    "checked": "2026-12-02",
+    "reason": "Trusted property listing and broker sites, ranked below an official record and above the open web (the source ladder, docs/search/SOURCE-LADDER.md). A host is listed only after its robots.txt was read and did not shut out general page reading. ShelterKart never crawls these sites: the tier only ranks pages the search provider already returned. The terms of use of each site were not read on this date; a lawyer reads them before the ladder is switched on.",
+    "hosts": [
+      "magicbricks.com",
+      "housing.com",
+      "propertyfinder.ae",
+      "bayut.com",
+      "99.co"
+    ],
+    "byCountry": {
+      "IN": [
+        "magicbricks.com",
+        "housing.com"
+      ],
+      "AE": [
+        "propertyfinder.ae",
+        "bayut.com"
+      ],
+      "SG": [
+        "99.co"
+      ]
+    },
+    "pending": [
+      {
+        "host": "99acres.com",
+        "country": "IN",
+        "why": "robots.txt answered 403 to an automated request on 2026-12-02 (also through the fetch tool); its rules could not be read. Not listed until a person reads robots.txt and the terms."
+      },
+      {
+        "host": "squareyards.com",
+        "country": "IN",
+        "why": "robots.txt answered 403 to an automated request on 2026-12-02. Not listed."
+      },
+      {
+        "host": "zoopla.co.uk",
+        "country": "GB",
+        "why": "robots.txt answered 403 to an automated request on 2026-12-02. Not listed."
+      },
+      {
+        "host": "propertyguru.com.sg",
+        "country": "SG",
+        "why": "robots.txt answered 403 to an automated request on 2026-12-02. Not listed."
+      },
+      {
+        "host": "rightmove.co.uk",
+        "country": "GB",
+        "why": "robots.txt was read; it disallows GPTBot and CCbot for the whole site, so a page read by an OpenAI-served engine would break its stated rule. Not listed until the engine panel is known."
+      }
+    ]
   }
 }
