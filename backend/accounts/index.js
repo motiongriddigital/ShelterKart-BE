@@ -9,6 +9,7 @@ const { settings, validate } = require('./config');
 const { makeAccountStore } = require('./store');
 const { countryFromRequest } = require('./geo');
 const { csrfGuard } = require('./csrf');
+const { createAnon } = require('./anon');
 
 const DAY = 24 * 3600 * 1000;
 const LANG_RE = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/;
@@ -100,13 +101,41 @@ function createAccounts(deps = {}) {
   const csrf = csrfGuard({ mode: enabled ? cfg.csrf : 'off', cookieName: S.cookieName(cfg.secure), openWhenEmpty: !cfg.production,
     allowedOrigins: require('../lib/origins').allowedOrigins(env), log: deps.csrfLog });
 
-  const guardStart = cfg.searchGate === 'start' ? guard : (req, res, next) => next();
+  const anon = createAnon({ store, cfg, now });
+  const signUpBody = reason => ({ ok: false, code: 'auth_required', error: 'Sign in to continue.', reason });
 
-  const guardPage = wrap(async (req, res, next) => {
+  /* The metered wall. With ACCOUNTS_ANON_ACCESS off these are exactly the guards of before. With it on, a signed-in visitor passes as always
+     and a signed-out one is let through while the hidden token bucket has a token (docs/accounts/ANON-ACCESS.md). `kind` is what the token buys:
+     'search' (a new search), 'view' (opening a report) or 'pdf' (the free PDF). A request that then fails (4xx or 5xx) gives its token back. */
+  const metered = (kind, { page = false } = {}) => wrap(async (req, res, next) => {
+    if (!enabled) return next();
+    if (await user(req)) { if (await ipBanned(req)) return fail(res, 403, 'ip_banned', 'This address is blocked.'); return next(); }
+    if (await ipBanned(req)) return fail(res, 403, 'ip_banned', 'This address is blocked.');
+    const deny = reason => {
+      track('anon_limit', req, { kind, reason });
+      if (page) return res.redirect(302, '/signin?next=' + encodeURIComponent(S.safeNext(req.originalUrl || req.url || '/')));
+      const wantsPage = kind === 'pdf' && /text\/html/.test(String((req.headers && req.headers.accept) || '')) && req.params && req.params.ref;
+      if (wantsPage) return res.redirect(302, '/signin?next=' + encodeURIComponent('/r/' + String(req.params.ref)));
+      return res.status(401).json(signUpBody(reason));
+    };
+    if (kind === 'pdf' && cfg.anonPdf === 'signup') { anon.identify(req, res); return deny('pdf_signup'); }
+    const r = await anon.take(req, res, { kind, ref: kind === 'search' ? null : req.params && req.params.ref });
+    if (!r.ok) return deny('free_limit');
+    if (!r.free && res.on) res.on('finish', () => { if (res.statusCode >= 400) anon.refund(req).catch(() => {}); });
+    return next();
+  });
+  const guardStart = anon.enabled ? metered('search') : (cfg.searchGate === 'start' ? guard : (req, res, next) => next());
+  const meterView = anon.enabled ? metered('view') : guard;
+  const meterPage = anon.enabled ? metered('view', { page: true }) : null;
+  const meterPdf = anon.enabled ? metered('pdf') : (req, res, next) => next();
+
+  const guardPageSignedIn = wrap(async (req, res, next) => {
     if (!enabled) return next();
     if (await user(req)) return next();
     res.redirect(302, '/signin?next=' + encodeURIComponent(S.safeNext(req.originalUrl || req.url || '/')));
   });
+
+  const guardPage = meterPage || guardPageSignedIn;
 
   const entitled = async (req, ref) => {
     const u = await user(req);
@@ -114,7 +143,7 @@ function createAccounts(deps = {}) {
   };
   const touch = (req, ref) => {
     if (!enabled) return;
-    user(req).then(u => (u ? store.recordOpen(u.id, ref, at()) : null)).catch(() => {});
+    user(req).then(u => (u ? store.recordOpen(u.id, ref, at()) : anon.grant(req, ref))).catch(() => {});
   };
 
   async function reportsOf(u, limit = 100) {
@@ -322,7 +351,7 @@ function createAccounts(deps = {}) {
     require('./admin').mountAdmin(app, { store, adminAuth, wrap, fail, audit, at, now, S, purchasesOf, reportsOf, dropBanCache, activeBans, rateLimit });
   }
 
-  return { enabled, settings: cfg, problems, store, user, csrf, guard, guardStart, guardPage, entitled, touch, mount, mountAdmin, cleanup, publicUser };
+  return { enabled, settings: cfg, problems, store, user, csrf, guard, guardStart, guardPage, meterView, meterPdf, anon, entitled, touch, mount, mountAdmin, cleanup, publicUser };
 }
 
 module.exports = { createAccounts, publicUser };

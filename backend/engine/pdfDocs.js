@@ -25,7 +25,9 @@ const filenameOf = (brief, kind) => [subjectOf(brief, kind), kind === 'preview' 
 function freeView(d) {
   const qs = d.questions || [], p = d.project || {};
   return { ref: d.ref, query: d.query, location: d.location, market: d.market, asOf: d.asOf, project: { name: p.name, ids: p.ids }, counts: d.counts, promises: d.promises,
-    questions: qs.slice(0, 3).concat(qs.slice(3).map(q => ({ id: q.id, to: q.to, when: q.when }))) };
+    questions: qs.slice(0, 3).concat(qs.slice(3).map(q => ({ id: q.id, to: q.to, when: q.when }))),
+    // The free tier's basic analysis: its headline only, whatever depth the dossier has reached (the deep notes are paid content).
+    ...(d.analysis && d.analysis.headline ? { analysis: { headline: d.analysis.headline } } : {}) };
 }
 
 const { stable } = require('./dossier');

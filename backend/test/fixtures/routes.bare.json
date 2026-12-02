@@ -74,7 +74,7 @@
 {"method":"get","path":"/api/investigate/:ref/price","handlers":2},
 {"method":"get","path":"/r/:ref","handlers":2},
 {"method":"get","path":"/api/report/:ref","handlers":3},
-{"method":"get","path":"/r/:ref/preview.pdf","handlers":1},
+{"method":"get","path":"/r/:ref/preview.pdf","handlers":2},
 {"method":"get","path":"/r/:ref/verify/:code","handlers":2},
 {"method":"get","path":"/r/:ref/pdf","handlers":2},
 {"method":"get","path":"/api/admin/search/scope","handlers":2},

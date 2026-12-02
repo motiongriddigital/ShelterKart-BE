@@ -31,6 +31,10 @@ If the deep sweep fails (every engine down), the report is still built from the 
 
 Not measured: real cost or quality (no AI key has been used), and a free-tier engine has never answered the lean prompt. Whether lean saves money depends on how many free previews convert, which nothing here knows.
 
+## The source ladder (SOURCE_LADDER=on)
+
+The same rule holds for the ladder (`docs/search/SOURCE-LADDER.md`): the free tier's ladder runs only on the preview stage (`sweep`); the premium tier's ladder runs on `deep`, and its final AI analysis on `analysis`, both paid stages, so a free-tier engine never serves them. The free tier's final analysis is made in code and calls no engine.
+
 ## What is not built
 
 When free capacity runs out the preview fails with the existing outage message. A degraded preview built only from the registry connectors is not built (SHEL-79, slice 2).
