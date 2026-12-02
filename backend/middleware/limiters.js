@@ -22,6 +22,11 @@ module.exports = function setup(c) {
       return isAnswerable({ query: stripPII(b.query), location: stripPII(b.location), market: b.market }); } catch { return false; } },
     message: { ok: false, error: 'Too many new searches from this connection. Please try again in an hour.' } });
 
+  /* The scope guard's small classifier call (SEARCH_SCOPE=on), counted per account or address: junk typed over and over cannot be used to burn classifier tokens.
+     Counted only when a classification is about to run (never for a rule's verdict or a cached one), and apart from researchLimiter. */
+  const scopeClassifyLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: Number(process.env.SCOPE_CLASSIFIER_HOURLY_PER_IP) || 30, keyGenerator: keyOfUserOrIp, standardHeaders: true, legacyHeaders: false,
+    message: { ok: false, error: 'Too many searches to check from this connection. Please try again in an hour.' } });
+
   /* Looking at a report, or polling it while it is made, costs nothing: it must not use up the budget for starting new searches. */
   const reportReadLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: Number(process.env.REPORT_READS_HOURLY) || 900, keyGenerator: keyOfUserOrIp, standardHeaders: true, legacyHeaders: false,
     message: { ok: false, error: 'Too many requests for reports from this account or connection. Please try again later.' } });
@@ -72,5 +77,5 @@ module.exports = function setup(c) {
   /* The legacy payment webhook refuses an unsigned request with a 401. Only refusals count against an address (skipSuccessfulRequests), so a flood of
      forged requests is cut off while the provider's own signed deliveries are never limited. */
   const webhookForgeryLimiter = rateLimit({ windowMs: 60 * 1000, max: 30, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false, message: { ok: false, error: 'Too many invalid requests.' } });
-  Object.assign(c, { reportReadLimiter, quoteLimiter, adminLimiter, checkoutResearchLimiter, disputeLimiter, documentLimiter, replyLimiter, webhookForgeryLimiter, researchLimiter, respondLimiter, respondReadLimiter, trackLimiter });
+  Object.assign(c, { reportReadLimiter, quoteLimiter, adminLimiter, checkoutResearchLimiter, disputeLimiter, documentLimiter, replyLimiter, webhookForgeryLimiter, researchLimiter, scopeClassifyLimiter, respondLimiter, respondReadLimiter, trackLimiter });
 };
