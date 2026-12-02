@@ -79,3 +79,20 @@ Not measured:
 - A fabricated-looking name that is neither a property word nor off-topic ("Zorblax Plaza Foods") reaches the classifier, which may accept it; the research has its own caps and sources behind that.
 - Languages beyond Hindi, Marathi, Arabic script and English have no word lists: their queries go to the classifier unless a registration number or a Latin property word is in them.
 - The classifier's spend is metered per engine but not added to the daily AI budget (`AI_DAILY_MAX`).
+
+
+## Rules-only evaluation (2 Dec 2026, no AI key, no network)
+
+`test/scope-eval.test.js` measures layer 1 alone on a fixed set, `test/fixtures/scope-eval.json`: 40 queries written before the word lists were read (21 in scope: projects, developers, a registration number, Hindi/Marathi script, lowercase and developer-only forms; 19 off scope: food, phones, sport, crypto, code, an injection, a link, a phone number, mash) plus 8 adversarial off-topic queries that contain words a property name could contain ("Skyline restaurant menu", "medical residency exam syllabus", "Heights of Greek temples", "Garden city tour packages").
+
+| | First run (before any change) | After the change below |
+| --- | --- | --- |
+| Main set, 40 queries: accepted by the rules / precision | 18 / 100% | 18 / 100% |
+| Main set: rejected by the rules / precision | 17 / 100% | 17 / 100% |
+| Main set: handed to the classifier | 5 (3 in scope, 2 off scope) | 5 |
+| Adversarial set, 8 queries: wrongly accepted by the rules | 4 of 8 | 0 of 8 |
+| All 48: settled by the rules / precision of accepts / of rejects | n/a | 36 (75%) / 100% / 100% |
+
+The adversarial run found a real weakness: a name-like word (skyline, heights, residency) accepted the query even next to an off-topic word, so those queries skipped the classifier and spent a research. Change: a name-like word next to an off-topic word is now handed to the classifier; a word that names the trade (rera, builder, developer, bhk, flats, possession...: `accept.decisive` in `data/scope.json`) still decides alone. Eight off-topic words were added to the deny list (menu, exam, syllabus, temple, tour, packages, flowers, medical). After this change the adversarial set is no longer blind. With `SCOPE_CLASSIFIER=off` the handed-over queries pass, as before.
+
+Read the numbers for what they are: 48 queries is a small set, 100 percent on it is not 100 percent in production, the in-scope names are mostly famous projects, and the real classifier layer has still never been measured (it needs a live AI key).

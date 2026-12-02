@@ -31,9 +31,10 @@ function basic(d, { ladder } = {}) {
   const mix = { official: 0, broker: 0, web: 0, social: 0 };
   for (const s of d.sources || []) mix[L.tierOf(s.url)]++;
   const found = ladder && ladder.found;
+  const brokerSkipped = Boolean(ladder && (ladder.trace || []).some(t => t.rung === 'broker' && t.status === 'skipped'));
   const how = found === 'official' ? 'Official sources supplied the findings, so trusted listing sites and the open web were not searched.'
     : found === 'broker' ? 'Official sources returned nothing usable, so trusted listing sites were searched; the open web was not.'
-    : found === 'open' ? 'Official sources and trusted listing sites returned nothing usable, so the open web was searched.'
+    : found === 'open' ? (brokerSkipped ? 'Official sources returned nothing usable and the trusted listing step was not used for this search, so the open web was searched.' : 'Official sources and trusted listing sites returned nothing usable, so the open web was searched.')
     : ladder ? 'None of the three source steps returned a usable finding.' : '';
   const n = facts.length;
   const headline = n

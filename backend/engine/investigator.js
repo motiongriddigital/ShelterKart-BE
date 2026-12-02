@@ -366,7 +366,7 @@ function createInvestigation({ query, location = '', market = '', country = '', 
     const searches = premium ? B.deepSearches : B.searches, fetches = premium ? B.deepFetches : B.fetches, maxTokens = premium ? B.maxTokens : B.leanMaxTokens;
     const size = premium ? B.deepPanel : (panel || B.panel || undefined);
     const base = premium ? sweepPrompt({ query, location, market, languages, country, known: d ? digest(d, 4000) : '' }) : leanSweepPrompt({ query, location, market, languages, country });
-    const hosts = L.brokerHostsFor(country);
+    const hosts = L.brokerHostsFor(country, env);
     const search = rung => async () => {
       let regFound = 0, regNote = '';
       if (rung === 'official' && registry && (state.project.promoter_legal_name || state.project.ids.length)) {

@@ -39,7 +39,7 @@ function loadData(file = DATA_FILE) {
   let raw = {}; try { raw = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* an unreadable list file means no rules, never a crash */ }
   const set = a => new Set((a || []).map(norm)), a = raw.accept || {}, d = raw.deny || {};
   const data = { message: raw.message || 'Search for a property project, a developer, a locality or a registration number.', examples: raw.examples || [],
-    strong: set(a.strong), weak: set(a.weak), devs: set(a.developers), nativeStrong: [...set(a.native)], nativeWeak: [...set(a.nativeWeak)],
+    strong: set(a.strong), decisive: set(a.decisive), weak: set(a.weak), devs: set(a.developers), nativeStrong: [...set(a.native)], nativeWeak: [...set(a.nativeWeak)],
     denyWords: set(d.words), denyPhrases: (d.phrases || []).map(p => ' ' + norm(p) + ' '), denyNative: [...set(d.native)],
     instruction: (raw.instruction || []).map(p => { try { return new RegExp(p, 'iu'); } catch { return null; } }).filter(Boolean) };
   dataCache = { file, mtime: m, data }; return data;
@@ -66,6 +66,8 @@ function rulesVerdict({ query, location = '', country = '' }, { data = loadData(
   const hit = (set, list) => ws.some(w => near(w, set)) || alias.some(w => set.has(w)) || list.some(w => w.length >= 3 && text.includes(w));
   const strong = hit(data.strong, data.nativeStrong), weak = hit(data.weak, data.nativeWeak) || ws.some(w => w.length >= 4 && data.devs.has(w));
   const deny = ws.some(w => data.denyWords.has(w)) || data.denyPhrases.some(p => padded.includes(p)) || data.denyNative.some(w => text.includes(w));
+  // A word that names the trade (rera, builder, bhk...) decides alone; a word a name could also contain (skyline, heights, residency) next to an off-topic word ("Skyline restaurant menu") is for the classifier.
+  if (strong && deny && !ws.some(w => data.decisive.has(w))) return { ask: true };
   if (strong) return { ok: true, via: 'rules', reason: 'property_word', kind: 'project' };
   if (index) {
     try { const mk = marketsFor(country, markets); for (const m of mk) { const r = index.match({ query: q, location, market: m, limit: 1 }); if (r && r.ok && r.candidates.length) return { ok: true, via: 'index', reason: 'known_project', kind: 'project' }; } } catch { /* the index never decides alone */ }

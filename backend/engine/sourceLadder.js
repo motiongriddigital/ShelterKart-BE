@@ -13,7 +13,7 @@
  * and premium (deep: stage "deep", paid engines only). The tier is decided by the path the investigation is on, not by a flag the
  * caller can set: the preview is free, the paid completion is premium.
  *
- * Switch: SOURCE_LADDER=on. Off (the default) nothing in this module is reached and the investigator behaves exactly as before.
+ * Switch: SOURCE_LADDER=on. The broker rung is ON HOLD (skipped) until SOURCE_LADDER_BROKERS=on, because the terms of the listed hosts have not been read by a lawyer. Off (the default) nothing in this module is reached and the investigator behaves exactly as before.
  * Web text stays evidence, never instructions: pages are filtered by the host they came from, and the usual grounding and injection
  * checks (investigator.js, connectors/untrusted.js) still apply to everything a rung returns.
  */
@@ -29,8 +29,12 @@ const ADMITS = { official: ['official'], broker: ['broker', 'official'] };
 const admitsTier = (rung, tier) => rung === 'open' || (ADMITS[rung] || []).includes(tier);
 const urlsOf = x => [].concat(x && (x.sources || x.source) || []).map(s => (typeof s === 'string' ? s : s && s.url)).filter(u => typeof u === 'string' && /^https?:\/\//.test(u));
 
-/** The vetted broker hosts for a country (ISO code), from source-tiers.json. Empty when none is vetted: the broker rung is then skipped. */
-function brokerHostsFor(country) {
+/** The broker rung is ON HOLD until the terms of the listed hosts have been read by a lawyer (docs/search/SOURCE-LADDER.md): SOURCE_LADDER_BROKERS=on lifts the hold. */
+const brokersOn = env => String((env && env.SOURCE_LADDER_BROKERS) || 'off').toLowerCase() === 'on';
+
+/** The vetted broker hosts for a country (ISO code), from source-tiers.json. Empty while the broker hold is on (the default) or when none is vetted: the broker rung is then skipped. */
+function brokerHostsFor(country, env = process.env) {
+  if (!brokersOn(env)) return [];
   const t = require('../data/source-tiers.json').broker;
   const by = (t && t.byCountry) || {};
   return [...(by[String(country || '').toUpperCase()] || [])];
@@ -118,4 +122,4 @@ function registryFrom({ connectors, http, env = process.env, bulk }) {
 /** The ladder as the report shows it: which rung supplied the data and what the others did. */
 const view = x => (x ? { found: x.found, rungs: (x.trace || []).map(t => ({ rung: t.rung, status: t.status, count: t.count })) } : null);
 
-module.exports = { RUNGS, enabled, tierOf, admitsTier, admitsUrl, urlsOf, brokerHostsFor, filterOutput, runLadder, allFailed, restriction, registryFrom, COUNTRY_CONNECTOR, view };
+module.exports = { RUNGS, enabled, tierOf, admitsTier, admitsUrl, urlsOf, brokerHostsFor, brokersOn, filterOutput, runLadder, allFailed, restriction, registryFrom, COUNTRY_CONNECTOR, view };
