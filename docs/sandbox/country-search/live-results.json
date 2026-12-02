@@ -1,0 +1,96 @@
+{
+ "mode": "live",
+ "at": "2026-12-02T18:24:05.303Z",
+ "results": [
+  {
+   "label": "the back end is up with its project index",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "label": "four companies named DGS (1 to 4 projects each) are loaded into the project index",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "label": "India + Hubtown Celeste: the report page opens",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "label": "the report page offers the PDF and the download is a real PDF",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "label": "UK + Hubtown Celeste: \"not in United Kingdom\" with the message from the server and a card for India",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "label": "one card, not two: the research and ShelterKart's own records are merged",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "label": "the card shows developer, place, registration number and the source",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "label": "confirming opens a report for the Indian project (a new search, in India)",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "label": "and only now the PDF can be downloaded",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "label": "UK + Canary Wharf Riverside: found, the report page opens",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "label": "US + Hudson Yards Residences: found, the report page opens",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "label": "UAE + Palm Jumeirah Residences: found, the report page opens",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "label": "US + Palm Jumeirah Residences: not found in the US, card for the United Arab Emirates",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "label": "\"DGS Developers\" in India: \"Which one are you looking for?\" with several company cards",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "label": "each card has legal name, city, country, number of projects and source (state and registration number too when the source is a RERA register: see the unit tests)",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "label": "choosing one company researches that company only and opens its report",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "label": "a name that is not a developer: stopped with a clear message, no report, no PDF",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "label": "no script errors in the page",
+   "ok": true,
+   "extra": ""
+  }
+ ]
+}

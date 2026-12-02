@@ -15,13 +15,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
   const browser = await chromium.launch(), ctx = await browser.newContext({ viewport: { width: 1280, height: 1100 }, acceptDownloads: true }), page = await ctx.newPage();
   const problems = []; page.on('pageerror', e => problems.push('pageerror: ' + String(e).slice(0, 160)));
-  // The picture shows the country row and the search card together (the part of the page this is about), not the top of the page; a report page is shown as it is.
-  const shot = async name => {
-    n++; const f = path.join(OUT, `${MODE}-${String(n).padStart(2, '0')}-${name}.png`);
-    const m = await page.locator('#markets').boundingBox().catch(() => null), sr = await page.locator('#search').boundingBox().catch(() => null);
-    if (m && sr && !/\/r\/SK-/.test(page.url())) { const y = Math.max(0, Math.min(m.y, sr.y)), h = Math.min(1500, Math.max(m.y + m.height, sr.y + sr.height) - y); await page.screenshot({ path: f, fullPage: true, clip: { x: 0, y, width: 1280, height: h } }); }
-    else await page.screenshot({ path: f });
-    return f;
+  // Each step is shown as the search card (where the answer appears) and, with the country row, which country was picked; a report page is shown as it is.
+  const shot = async (name, withCountry = true) => {
+    n++; const base = path.join(OUT, `${MODE}-${String(n).padStart(2, '0')}-${name}`);
+    if (/\/r\/SK-/.test(page.url())) { await page.screenshot({ path: base + '.png' }); return; }
+    const card = page.locator('#search'); await card.scrollIntoViewIfNeeded().catch(() => {}); await sleep(300); await card.screenshot({ path: base + '.png' }).catch(() => page.screenshot({ path: base + '.png' }));
+    if (withCountry) { const row = page.locator('#markets'); await row.scrollIntoViewIfNeeded().catch(() => {}); await sleep(300); await row.screenshot({ path: base + '-country.png' }).catch(() => {}); }
   };
   async function open() {
     await page.goto(FE + '/', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#searchInput'); await sleep(500);
