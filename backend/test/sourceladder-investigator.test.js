@@ -104,6 +104,15 @@ const researchRungs = e => e.calls.filter(c => c.role === 'research').map(c => c
     assert.strictEqual(d.ladder.free.found, 'official'); assert.deepStrictEqual(researchRungs(e), ['official']);
   });
 
+  await t('a registry lead (a court-case name match) is kept as a finding but does not make the official rung count as found', async () => {
+    const reg = async ({ name }) => ({ facts: [{ area: 'legal', claim: `A judgment names ${name} as a party`, kind: 'fact', sources: ['https://registry.opendata.aws/indian-high-court-judgments/'], foundBy: ['registry:in'], round: 0, lead: true }], pages: [] });
+    const { e, inv } = make({ official: { url: null }, broker: { url: BRK } }, undefined, { registry: reg });
+    inv.state.project.promoter_legal_name = 'Nayan Real Estate Private Limited';
+    const d = await inv.sweep();
+    assert.notStrictEqual(d.ladder.free.found, 'official'); assert(researchRungs(e).length > 1);
+    assert(inv.state.raw.some(f => f.lead && /names Nayan/.test(f.claim)));
+  });
+
   console.log('the premium tier (the paid completion)');
   await t('the paid completion runs the ladder deep on stage "deep", then the analysis stage, and never uses stage "sweep"', async () => {
     const { e, inv } = make({ official: { url: OFF } });
