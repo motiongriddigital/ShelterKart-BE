@@ -24,6 +24,10 @@ function settings(env = process.env) {
     addressHardAttemptsPerHour: num(env.AUTH_ADDRESS_HARD_ATTEMPTS_PER_HOUR, 40, 5, 100),
     csrf: ['off', 'report', 'on'].includes(String(env.ACCOUNTS_CSRF || '').toLowerCase()) ? String(env.ACCOUNTS_CSRF).toLowerCase() : (production ? 'on' : 'report'),
     searchGate: String(env.ACCOUNTS_SEARCH_GATE || 'view').toLowerCase() === 'start' ? 'start' : 'view',
+    anonAccess: on(env.ACCOUNTS_ANON_ACCESS),
+    anonPerHour: num(env.ANON_TOKENS_PER_HOUR, 4, 1, 60),
+    anonNetworkPerHour: Math.max(num(env.ANON_TOKENS_PER_HOUR, 4, 1, 60), num(env.ANON_NETWORK_TOKENS_PER_HOUR, 12, 1, 600)),
+    anonPdf: String(env.ANON_PDF || 'signup').toLowerCase() === 'metered' ? 'metered' : 'signup',
     termsVersion: String(env.TERMS_VERSION || '2026-11'),
     privacyVersion: String(env.PRIVACY_VERSION || '2026-11'),
   };
