@@ -3,7 +3,9 @@
  * ShelterKart — delivering a report: an e-mail and a WhatsApp message with the link to the report and its PDF.
  *
  * Providers (configured by settings, any subset):
- *   E-mail     Resend (RESEND_API_KEY) or Postmark (POSTMARK_SERVER_TOKEN); sender DELIVERY_FROM.
+ *   E-mail     Resend (RESEND_API_KEY), Postmark (POSTMARK_SERVER_TOKEN) or Brevo (BREVO_API_KEY); sender DELIVERY_FROM. Every provider is one entry in EMAIL with the
+ *              same two parts (configured, send), so another is a new entry. DELIVERY_EMAIL_PROVIDER=console is a development stub: it sends nothing, prints one
+ *              line per message and keeps the last 50 in memory (and in MAIL_OUTBOX_DIR as files when set); never available in production.
  *   WhatsApp   Meta's WhatsApp Cloud API (WHATSAPP_TOKEN, WHATSAPP_PHONE_ID). A business may only start a conversation
  *              with an approved template (WHATSAPP_TEMPLATE, language WHATSAPP_TEMPLATE_LANG) whose body takes two
  *              parameters: the project name and the report link.
@@ -49,6 +51,23 @@ EMAIL.brevo = {
       body: JSON.stringify({ sender: sender(env.DELIVERY_FROM), to: [{ email: to }], subject: msg.subject, htmlContent: msg.html, textContent: msg.text, ...(attachment ? { attachment: [{ name: attachment.filename, content: attachment.content }] } : {}) }) });
     if (!r.ok) throw new Error(`Brevo answered ${r.status}`);
     const j = await r.json().catch(() => ({})); return { id: j.messageId || '' };
+  },
+};
+const OUTBOX = [];
+const maskTo = to => String(to).replace(/^(.).*(@.*)$/, '$1***$2');
+EMAIL.console = {
+  configured: env => String(env.DELIVERY_EMAIL_PROVIDER || '').toLowerCase() === 'console' && env.NODE_ENV !== 'production',
+  async send({ to, msg, attachment }, { env }) {
+    const id = 'console-' + Date.now().toString(36) + '-' + (OUTBOX.length + 1), bytes = attachment ? Buffer.from(attachment.content, 'base64').length : 0;
+    OUTBOX.push({ id, to, subject: msg.subject, text: msg.text, attachment: attachment ? { filename: attachment.filename, bytes } : null });
+    while (OUTBOX.length > 50) OUTBOX.shift();
+    console.log(`[mail:console] ${id} to=${maskTo(to)} subject="${msg.subject}"${attachment ? ` attachment=${attachment.filename} (${bytes} bytes)` : ''}`);
+    if (env.MAIL_OUTBOX_DIR) {
+      const fs = require('fs'), path = require('path'); fs.mkdirSync(env.MAIL_OUTBOX_DIR, { recursive: true });
+      fs.writeFileSync(path.join(env.MAIL_OUTBOX_DIR, id + '.json'), JSON.stringify({ to, subject: msg.subject, text: msg.text, attachment: attachment ? attachment.filename : null }, null, 1));
+      if (attachment) fs.writeFileSync(path.join(env.MAIL_OUTBOX_DIR, id + '-' + String(attachment.filename).replace(/[^A-Za-z0-9._-]/g, '_')), Buffer.from(attachment.content, 'base64'));
+    }
+    return { id };
   },
 };
 const WHATSAPP = {
@@ -142,11 +161,11 @@ async function alertOperator(env, subject, text, fetchImpl = globalThis.fetch) {
   catch (e) { console.error('[ops] could not send the alert:', e && e.message); return false; }
 }
 
-/** Send one plain e-mail with the configured provider. Resolves to whether it was sent; never throws. */
-async function sendEmail(env, { to, subject, text }, fetchImpl = globalThis.fetch) {
+/** Send one e-mail with the configured provider, with an optional attachment ({ filename, content: base64 }) and html. Resolves to whether it was sent; never throws. */
+async function sendEmail(env, { to, subject, text, html, attachment }, fetchImpl = globalThis.fetch) {
   const provider = emailProvider(env); if (!provider || !to) return false;
-  const html = '<pre style="font-family:inherit;white-space:pre-wrap">' + String(text).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]) + '</pre>';
-  try { await EMAIL[provider].send({ to, msg: { subject, text, html } }, { env, fetchImpl }); return true; }
+  const body = html || '<pre style="font-family:inherit;white-space:pre-wrap">' + String(text).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]) + '</pre>';
+  try { await EMAIL[provider].send({ to, msg: { subject, text, html: body }, ...(attachment ? { attachment } : {}) }, { env, fetchImpl }); return true; }
   catch (e) { console.error('[email] could not send:', e && e.message); return false; }
 }
 
@@ -159,4 +178,4 @@ async function pdfAttachment(out, { env = process.env, filename, readFile = p =>
   } catch { return null; }
 }
 
-module.exports = { pdfAttachment, createDelivery, reportLink, messageOf, emailProvider, alertOperator, sendEmail };
+module.exports = { pdfAttachment, createDelivery, reportLink, messageOf, emailProvider, alertOperator, sendEmail, OUTBOX };

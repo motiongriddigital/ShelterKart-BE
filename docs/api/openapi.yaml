@@ -1031,6 +1031,45 @@ paths:
               schema: {type: string}
         '429':
           description: Too many checks from this address.
+  /api/report/{ref}/email-pdf:
+    post:
+      operationId: emailReportPdf
+      tags: [Pages]
+      summary: E-mail the report PDF (PDF_DELIVERY=email)
+      description: |
+        With `PDF_DELIVERY=email` the PDF is not downloadable (`GET /r/{ref}/preview.pdf` and `GET /r/{ref}/pdf` answer 410 `pdf_by_email`); the reader asks for it here and it arrives as an e-mail attachment. The full report when the reader has paid for it (an access token in `?t=` or the signed-in buyer), the free preview otherwise. Body `{ "email": "reader@example.com" }`; a signed-in reader may leave it out to get it at their own address. The reply never carries the PDF: `{ ok, sent, kind, to }` with the address masked.
+        With `ACCOUNTS_ANON_ACCESS=on` a signed-out visitor gets 401 `auth_required` (`reason: pdf_signup`), or spends a token with `ANON_PDF=metered`. Limits: per address and per person per day (`PDF_EMAIL_*`), 429 `rate_limited`. 404 `pdf_by_email_off` when the switch is off. 503 `mail_unavailable` without a mail provider; 502 `mail_failed` or `pdf_too_large` (the try is not counted). See docs/mail/PDF-BY-EMAIL.md.
+      security: []
+      x-source: backend/modules/investigate.js:email-pdf
+      parameters:
+        - {$ref: '#/components/parameters/RefPath'}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email: {type: string, format: email}
+      responses:
+        '200':
+          description: The e-mail was handed to the provider.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, sent, kind, to]
+                properties:
+                  ok: {type: boolean}
+                  sent: {type: boolean}
+                  kind: {type: string, enum: [preview, full]}
+                  to: {type: string, description: 'The address, masked.'}
+        '400': {description: 'Not a valid address or report reference.'}
+        '401': {$ref: '#/components/responses/AuthRequired'}
+        '404': {description: 'No such report, or PDF_DELIVERY is not email.'}
+        '423': {description: 'A person is checking this report before it can be released.'}
+        '429': {description: 'Too many PDFs to this address or from this person or connection today.'}
+        '502': {description: 'The provider failed or the PDF could not be attached.'}
+        '503': {description: 'No e-mail provider is set up.'}
   /r/{ref}/preview.pdf:
     get:
       operationId: getReportPreviewPdf
@@ -1038,7 +1077,7 @@ paths:
       summary: The free preview of a report as a PDF
       description: |
         The free view only, written for paper: the project, the counts, the marketing-versus-record differences, three questions in full, what the full report adds, the research date and the unlock link. It holds nothing that is paid. It is made automatically when the first sweep finishes and served from storage (`Cache-Control private, no-store`, `X-Robots-Tag noindex, nofollow`, `Content-Disposition attachment`); a request that finds none prints it once.
-        No sign-in is needed: the free PDF is made to be saved and shared, and anyone with the report address can have it. It holds only the free view. The file is named `<what was searched for>_preview_<research date>_<six characters of the reference>.pdf`. A held report answers 423; a server without PDF printing answers 503 `pdf_unavailable`.
+        With `PDF_DELIVERY=email` this answers 410 `pdf_by_email` (a browser is redirected to the report): use `POST /api/report/{ref}/email-pdf`. Otherwise: no sign-in is needed: the free PDF is made to be saved and shared, and anyone with the report address can have it. It holds only the free view. The file is named `<what was searched for>_preview_<research date>_<six characters of the reference>.pdf`. A held report answers 423; a server without PDF printing answers 503 `pdf_unavailable`.
       security: []
       x-source: backend/modules/investigate.js:preview.pdf
       parameters:

@@ -191,7 +191,7 @@ module.exports = function setup(c) {
     job.delivered = true;
     const token = issueToken(job.ref, process.env.ACCESS_TOKEN_SECRET, 30, Date.now(), job.purchaseId), link = ACCOUNTS.enabled ? reportLink(process.env, job.ref, '').replace(/\?t=$/, '') : reportLink(process.env, job.ref, token);
     if (contact.email) RESPONSES.watch(job.ref, contact.email).catch(() => {});   // told if a finding in this report is corrected: that one purpose only
-    const message = { ref: job.ref, project: (brief && brief.project && brief.project.name) || job.input.query, email: contact.email, phone: contact.phone, link, pdfLink: ACCOUNTS.enabled ? link + '/pdf' : link.replace(/\?t=/, '/pdf?t=') };
+    const message = { ref: job.ref, project: (brief && brief.project && brief.project.name) || job.input.query, email: contact.email, phone: contact.phone, link, pdfLink: require('../engine/pdfMail').mode(process.env) === 'email' ? '' : (ACCOUNTS.enabled ? link + '/pdf' : link.replace(/\?t=/, '/pdf?t=')) };
     const fresh = getByRef(job.ref);
     const prepared = fresh && fresh.dossier && fresh.dossier.phase === 'complete'
       ? Promise.race([PDFS.ensure(fresh, { kind: 'full', held: REVIEW.isHeld(fresh) }), new Promise(r => setTimeout(r, Number(process.env.PDF_BEFORE_DELIVERY_MS) || 60000).unref())]).catch(() => null)
