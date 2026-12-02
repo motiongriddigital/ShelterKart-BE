@@ -81,7 +81,12 @@ const seenOf = (...u) => new Set(u.map(G.norm));
   });
   await t('the rung prompts name their restriction, and the broker prompt lists only the vetted hosts of the country', () => {
     assert.match(L.restriction('official'), /ONLY official sources/); assert.match(L.restriction('broker', { hosts: ['magicbricks.com'] }), /magicbricks\.com/); assert.match(L.restriction('open'), /open web/);
-    assert.deepStrictEqual(L.brokerHostsFor('in'), tiers.broker.byCountry.IN); assert.deepStrictEqual(L.brokerHostsFor('GB'), []); assert.deepStrictEqual(L.brokerHostsFor(''), []);
+    assert.deepStrictEqual(L.brokerHostsFor('in', { SOURCE_LADDER_BROKERS: 'on' }), tiers.broker.byCountry.IN); assert.deepStrictEqual(L.brokerHostsFor('GB', { SOURCE_LADDER_BROKERS: 'on' }), []); assert.deepStrictEqual(L.brokerHostsFor('', { SOURCE_LADDER_BROKERS: 'on' }), []);
+  });
+
+  await t('the broker rung is on hold by default: no host until SOURCE_LADDER_BROKERS=on', () => {
+    assert.deepStrictEqual(L.brokerHostsFor('IN', {}), []); assert.deepStrictEqual(L.brokerHostsFor('IN', { SOURCE_LADDER_BROKERS: 'off' }), []); assert.deepStrictEqual(L.brokerHostsFor('IN', { SOURCE_LADDER_BROKERS: 'maybe' }), []);
+    assert.strictEqual(L.brokersOn({ SOURCE_LADDER_BROKERS: 'on' }), true); assert.strictEqual(L.brokersOn({}), false);
   });
 
   console.log('the broker tier in grounding');
