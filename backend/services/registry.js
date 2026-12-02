@@ -2,6 +2,7 @@
 const { MARKETS } = require('../engine/markets');
 const { CONNECTORS, LADDER_CONNECTORS, RERA_STATE_CONNECTORS, RERA_MARKETS } = require('../engine/registry');
 const LADDER = require('../engine/sourceLadder');
+const ECOURTS = require('../engine/ecourts');
 const HEALTH = require('../engine/health');
 const { guardedFetch } = require('../connectors/egress');
 const { makeRegistryHttp } = require('../engine/registryHttp');
@@ -36,5 +37,9 @@ module.exports = function setup(c) {
     const fetchFile = (url, { headers }) => guardedFetch(url, { allowSet: allow, headers, timeoutMs: 60000 }).then(r => r.response);
     return loadBulk({ spec, pool, fetchFile, log: m => console.log(m), ...opts });
   };
-  Object.assign(c, { registryHttp, runSourceHealth, runBulk, BULK_SPECS });
+  /* Confirm a developer through RERA: the registered promoters matching a name, as a list of candidates (engine/reraStates.js findPromoters). Off unless SOURCE_LADDER=on. */
+  const findPromoters = (name, opts = {}) => require('../engine/reraStates').findPromoters(name, { http: registryHttp, env: process.env, ...opts });
+  /* ECOURTS_SOURCE=on (with SOURCE_LADDER=on): the court-case lookup reads the app's own Postgres pool; without a database it reads the local JSON store. */
+  if (ECOURTS.enabled(process.env) && pool) ECOURTS.setStore(ECOURTS.pgStore(pool));
+  Object.assign(c, { registryHttp, runSourceHealth, runBulk, BULK_SPECS, findPromoters });
 };

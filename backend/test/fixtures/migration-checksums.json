@@ -22,5 +22,6 @@
  "auth_codes_password.sql": "4bf8f602f48513e81351595756a3367a1d400840e4c1b61b1bd7dcb9471a5762",
  "auth_attempts.sql": "0a154adc92ca345e761f41664b6a30ce42af3bcbb5811abf19d769b8b5eb174b",
  "live_jobs.sql": "690d189c88eab695ec0d972a256ae00e1772b65eb19dcacfbcaa696633279c6b",
- "anon_access.sql": "df4d760642f84b4a99ddaf12163639773c99a0b6ac2de7c3228ff825e2b3f9de"
+ "anon_access.sql": "df4d760642f84b4a99ddaf12163639773c99a0b6ac2de7c3228ff825e2b3f9de",
+ "ecourts_cases.sql": "044059a94729a436499e417397acb0e474711618b3cd17ca4f49f83d147aed63"
 }

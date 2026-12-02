@@ -387,7 +387,7 @@ function createInvestigation({ query, location = '', market = '', country = '', 
       if (rung === 'official' && registry && (state.project.promoter_legal_name || state.project.ids.length)) {
         try {
           const r = await registry({ name: state.project.promoter_legal_name || '', ids: state.project.ids, country });
-          for (const f of r.facts) { state.raw.push(f); for (const u of f.sources) state.retrieved.add(u); regFound++; }
+          for (const f of r.facts) { state.raw.push(f); for (const u of f.sources) state.retrieved.add(u); if (!f.lead) regFound++; }   // a lead (a court-case name match) is shown but does not make the official rung count as found
           for (const pg of r.pages || []) if (pg && pg.url) state.retrieved.add(pg.url);
         } catch (e) { regNote = 'registry: ' + String((e && e.message) || e).slice(0, 100); state.failed.push({ engine: 'registry', round: 0, error: regNote }); }
       }
