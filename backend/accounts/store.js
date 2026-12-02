@@ -1,6 +1,7 @@
 'use strict';
 /** Accounts: storage. Postgres when a pool is given, memory otherwise. The two share one interface and the same tests. */
 const crypto = require('crypto');
+const bucket = require('./bucket');
 
 const iso = d => (d instanceof Date ? d : new Date(d));
 
@@ -145,6 +146,8 @@ function makePgStore(pool) {
       await pool.query(`DELETE FROM auth_attempts WHERE created_at < $1`, [new Date(iso(now).getTime() - 24 * 3600 * 1000)]);
       const s = await pool.query(`DELETE FROM sessions WHERE expires_at < $1 OR revoked_at < $2`, [iso(now), new Date(iso(now).getTime() - 7 * 24 * 3600 * 1000)]);
       const e = await pool.query(`DELETE FROM auth_events WHERE at < $1`, [new Date(iso(now).getTime() - 90 * 24 * 3600 * 1000)]);
+      await pool.query(`DELETE FROM anon_buckets WHERE updated_at < $1`, [new Date(iso(now).getTime() - 2 * 3600 * 1000)]);
+      await pool.query(`DELETE FROM anon_grants WHERE created_at < $1`, [new Date(iso(now).getTime() - 30 * 24 * 3600 * 1000)]);
       return { codes: a.rowCount || 0, sessions: s.rowCount || 0, events: e.rowCount || 0 };
     },
     async recordEvent({ emailLower, userId, ipHash, kind, detail, at }) {
@@ -195,6 +198,26 @@ function makePgStore(pool) {
       const r = one(await pool.query(`SELECT user_id, ip_hash FROM sessions WHERE token_hash LIKE $1 AND revoked_at IS NULL LIMIT 1`, [prefix + '%']));
       return r ? { userId: r.user_id, ipHash: r.ip_hash } : null;
     },
+    async anonSpend({ keys, delta, now }) {
+      const list = keys.filter(Boolean).sort((x, y) => (x.key < y.key ? -1 : 1)), client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        for (const k of list) await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, ['anon:' + k.key]);
+        const have = new Map((await client.query(`SELECT key, tokens, updated_at FROM anon_buckets WHERE key = ANY($1::text[])`, [list.map(k => k.key)])).rows
+          .map(r => [r.key, { tokens: Number(r.tokens), at: new Date(r.updated_at).getTime() }]));
+        const result = bucket.plan(list, key => have.get(key) || null, delta, iso(now).getTime());
+        for (const r of result.rows) await client.query(`INSERT INTO anon_buckets (key, tokens, updated_at) VALUES ($1,$2,$3) ON CONFLICT (key) DO UPDATE SET tokens=EXCLUDED.tokens, updated_at=EXCLUDED.updated_at`, [r.key, r.tokens, iso(now)]);
+        await client.query('COMMIT');
+        return { ok: result.ok };
+      } catch (e) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw e;
+      } finally {
+        client.release();
+      }
+    },
+    async anonHasGrant(deviceKey, ref, kind) { return (await pool.query(`SELECT 1 FROM anon_grants WHERE device_key=$1 AND ref=$2 AND kind=$3`, [deviceKey, ref, kind])).rows.length > 0; },
+    async anonGrant(deviceKey, ref, kind, now) { await pool.query(`INSERT INTO anon_grants (device_key, ref, kind, created_at) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`, [deviceKey, ref, kind, iso(now)]); },
     async addBan({ kind, target, reason, expiresAt, by }) {
       return banFromRow(one(await pool.query(`INSERT INTO bans (kind, target, reason, expires_at, created_by) VALUES ($1,$2,$3,$4,$5) RETURNING *`, [kind, target, reason, expiresAt ? iso(expiresAt) : null, by])));
     },
@@ -212,11 +235,12 @@ function makePgStore(pool) {
 
 function makeMemoryStore() {
   const users = new Map(), passwords = new Map(), codes = [], attempts = [], sessions = new Map(), opened = new Map(), auditLog = [], events = [], bans = [];
+  const buckets = new Map(), grants = new Map();
   const live = () => [...users.values()].filter(u => !u.deletedAt);
   const copy = u => (u ? { ...u } : null);
   return {
     kind: 'memory',
-    _users: users, _codes: codes, _attempts: attempts, _sessions: sessions, _audit: auditLog, _events: events, _bans: bans,
+    _buckets: buckets, _grants: grants, _users: users, _codes: codes, _attempts: attempts, _sessions: sessions, _audit: auditLog, _events: events, _bans: bans,
     async createCode({ emailLower, codeHash, expiresAt, ipHash, passwordHash, now = new Date() }) {
       for (const c of codes) if (c.emailLower === emailLower && !c.consumedAt) c.consumedAt = now;
       codes.push({ id: crypto.randomUUID(), emailLower, codeHash, attempts: 0, expiresAt: iso(expiresAt), consumedAt: null, ipHash: ipHash || null, passwordHash: passwordHash || null, createdAt: now });
@@ -295,6 +319,8 @@ function makeMemoryStore() {
       for (const [h, x] of sessions) if (x.expiresAt.getTime() < n || (x.revokedAt && x.revokedAt.getTime() < n - 7 * 24 * 3600 * 1000)) { sessions.delete(h); s++; }
       let ev = 0;
       for (let i = events.length - 1; i >= 0; i--) if (events[i].at.getTime() < n - 90 * 24 * 3600 * 1000) { events.splice(i, 1); ev++; }
+      for (const [k, v] of buckets) if (v.at < n - 2 * 3600 * 1000) buckets.delete(k);
+      for (const [k, v] of grants) if (v < n - 30 * 24 * 3600 * 1000) grants.delete(k);
       return { codes: c, sessions: s, events: ev };
     },
     async recordEvent({ emailLower, userId, ipHash, kind, detail, at }) { events.push({ at: iso(at || new Date()), emailLower: emailLower || null, userId: userId || null, ipHash: ipHash || null, kind, detail: detail || null }); },
@@ -330,6 +356,13 @@ function makeMemoryStore() {
       if (!s) return null; s.revokedAt = new Date(); return { userId: s.userId, ipHash: s.ipHash };
     },
     async sessionByPrefix(prefix) { const s = [...sessions.values()].find(x => x.tokenHash.startsWith(prefix) && !x.revokedAt); return s ? { userId: s.userId, ipHash: s.ipHash } : null; },
+    async anonSpend({ keys, delta, now }) {
+      const list = keys.filter(Boolean), result = bucket.plan(list, key => buckets.get(key) || null, delta, iso(now).getTime());
+      for (const r of result.rows) buckets.set(r.key, { tokens: r.tokens, at: iso(now).getTime() });
+      return { ok: result.ok };
+    },
+    async anonHasGrant(deviceKey, ref, kind) { return grants.has(deviceKey + '|' + ref + '|' + kind); },
+    async anonGrant(deviceKey, ref, kind, now) { const k = deviceKey + '|' + ref + '|' + kind; if (!grants.has(k)) grants.set(k, iso(now).getTime()); },
     async addBan({ kind, target, reason, expiresAt, by }) {
       const b = { id: crypto.randomUUID(), kind, target, reason, createdAt: new Date(), expiresAt: expiresAt ? iso(expiresAt) : null, createdBy: by, liftedAt: null, liftedBy: null };
       bans.push(b); return { ...b };
