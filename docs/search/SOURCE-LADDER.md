@@ -45,6 +45,10 @@ Vetted hosts, checked 2 December 2026 (robots.txt read; ShelterKart never crawls
 
 Not built: the portal blocks automated access and could not be read. Registered switched off (`DISABLED_CONNECTORS.mh`). Evidence and what to do next: `docs/connectors/maharera.md`.
 
+## What the official rung returns for India now (2 December 2026)
+
+With `SOURCE_LADDER=on`, rung 1 for India is, in this order: (1) the India registry connector (`LADDER_CONNECTORS.in`), which needs something in the dossier to look up: a CIN gets IBBI's insolvency claims page, and a RERA registration number gets the matching state portal; (2) the AI search told to cite only official hosts. The state portals that answer a registration number without login or CAPTCHA are **Karnataka, Bihar, Andhra Pradesh and Haryana** (`engine/reraStates.js`): they return the project and promoter as listed, the registration date, the portal's status, and for Karnataka and Bihar "no project for this number" when the number is unknown. Every other state, including Maharashtra, Delhi, Gujarat, Tamil Nadu, Telangana and Uttar Pradesh, is reached only through the AI search of official hosts, because its portal needs a CAPTCHA, a one-time password or a bot check, or was not reachable. CERSAI, MCA21, eCourts, data.gov.in and Indian Kanoon were checked and not built. All evidence, dates and open decisions: `docs/connectors/india-official-sources.md`. With the switch off none of this runs: the four hosts are not on the egress allow-list, the health run does not include the portals, and `CONNECTORS` is unchanged.
+
 ## The final analysis (`engine/analysis.js`)
 
 Runs on every snapshot of the dossier, so the PDF built from it always has it (`dossier.analysis`).
@@ -63,7 +67,7 @@ Settings: `SOURCE_LADDER_ANALYSIS_TOKENS` (6000) and `SOURCE_LADDER_ANALYSIS_PAN
 ## Not done or not verified
 
 - No real AI engine was called: every test uses a simulated panel. Whether engines honour "official only" prompts (the code filter does not depend on it) and what the ladder costs in practice are unmeasured.
-- The registry connectors join the official rung only when the promoter is already known, so the free preview mostly relies on the official-hosts search; premium gets the connectors after the first look. India's connector (IBBI) answers only by company number.
+- The registry connectors join the official rung only when the promoter is already known, so the free preview mostly relies on the official-hosts search; premium gets the connectors after the first look. India's connector answers only by number: IBBI by company number (CIN), and the four state RERA portals by registration number.
 - The reportView JSON (the website's `PropertyReport`) does not carry `analysis` or `ladder` yet; the front end needs no change, but showing it on the page is a later step.
 
 
