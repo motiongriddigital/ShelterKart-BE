@@ -69,3 +69,16 @@ Settings: `SOURCE_LADDER_ANALYSIS_TOKENS` (6000) and `SOURCE_LADDER_ANALYSIS_PAN
 - No real AI engine was called: every test uses a simulated panel. Whether engines honour "official only" prompts (the code filter does not depend on it) and what the ladder costs in practice are unmeasured.
 - The registry connectors join the official rung only when the promoter is already known, so the free preview mostly relies on the official-hosts search; premium gets the connectors after the first look. India's connector answers only by number: IBBI by company number (CIN), and the four state RERA portals by registration number.
 - The reportView JSON (the website's `PropertyReport`) does not carry `analysis` or `ladder` yet; the front end needs no change, but showing it on the page is a later step.
+
+
+## Broker hold, and what a Mumbai search returns (2 Dec 2026)
+
+The broker rung is on hold: with `SOURCE_LADDER=on` it is skipped until `SOURCE_LADDER_BROKERS=on`, which should wait for a lawyer's read of the listed sites' terms. So the path is official, then the open web. `node tools/ladder_demo.js` prints three Mumbai situations with MOCKED engine answers (add `--brokers` to see the rung on):
+
+| Situation | official | broker (on hold) | open web | What the report rests on |
+| --- | --- | --- | --- | --- |
+| A. Listed developer (stock-exchange filing and a RERA page came back) | found | not needed | not needed | verified findings |
+| B. Unlisted developer, RERA page readable by the engine | found | not needed | not needed | verified findings |
+| C. Small developer, no official page came back | empty | skipped | found | reported findings only (forums, videos, blogs) |
+
+Honest reading: yes, any search where no official page comes back goes to the open web, and for a small Mumbai developer that is likely common because the MahaRERA portal blocks automation (docs/connectors/maharera.md) and the registry connector for India is IBBI by company number only. The report then says so in its analysis ("the trusted listing step was not used for this search, so the open web was searched") and marks every finding reported, not verified. How often each situation happens is NOT measured: it needs live runs with an AI key. What improves it is more official sources (docs/connectors/india-official-sources.md when its PR lands) and clearing the broker hold.

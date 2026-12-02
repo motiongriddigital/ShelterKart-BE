@@ -122,6 +122,13 @@ function createAccounts(deps = {}) {
     const r = await anon.take(req, res, { kind, ref: kind === 'search' ? null : req.params && req.params.ref });
     if (!r.ok) return deny('free_limit');
     if (!r.free && res.on) res.on('finish', () => { if (res.statusCode >= 400) anon.refund(req).catch(() => {}); });
+    /* The visitor is let into the report before the answer leaves, so the very next request (the page polling for its results) cannot find
+       the report not yet theirs and spend a second token. A search knows its report only when it answers; a view or a PDF knows it now. */
+    if (!r.free && kind !== 'search') { const ref = req.params && req.params.ref; if (ref) await anon.grant(req, ref).catch(() => {}); }
+    if (!r.free && kind === 'search') {
+      const json = res.json.bind(res);
+      res.json = body => { if ((res.statusCode || 200) < 400 && body && body.ref) { anon.grant(req, body.ref).catch(() => {}).then(() => json(body)); return res; } return json(body); };
+    }
     return next();
   });
   const guardStart = anon.enabled ? metered('search') : (cfg.searchGate === 'start' ? guard : (req, res, next) => next());

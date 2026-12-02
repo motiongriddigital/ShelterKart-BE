@@ -213,6 +213,26 @@
    "داماك",
    "نخيل",
    "الدار"
+  ],
+  "decisive": [
+   "rera",
+   "maharera",
+   "builder",
+   "builders",
+   "developer",
+   "developers",
+   "promoter",
+   "promoters",
+   "realty",
+   "bhk",
+   "rk",
+   "flats",
+   "apartment",
+   "apartments",
+   "condominium",
+   "township",
+   "townships",
+   "possession"
   ]
  },
  "deny": {
@@ -300,7 +320,18 @@
    "ideas",
    "visa",
    "tickets",
-   "ticket"
+   "ticket",
+   "menu",
+   "exam",
+   "exams",
+   "syllabus",
+   "temple",
+   "temples",
+   "tour",
+   "tours",
+   "packages",
+   "flowers",
+   "medical"
   ],
   "phrases": [
    "how to",
