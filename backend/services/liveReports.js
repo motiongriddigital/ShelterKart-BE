@@ -3,6 +3,7 @@ const { issueToken } = require('../engine/access');
 const { cites } = require('../engine/briefPages');
 const PRICING = require('../pricing');
 const INVESTIGATOR = require('../engine/investigator');
+const LADDER = require('../engine/sourceLadder');
 const DOSSIER_BRIEF = require('../engine/dossierBrief');
 const { alertOperator, pdfAttachment } = require('../engine/delivery');
 const { reportLink } = require('../engine/delivery');
@@ -170,10 +171,12 @@ module.exports = function setup(c) {
     for (const l of job.listeners) { try { l.res.write(`event: ${ev.type}\ndata: ${JSON.stringify(l.full ? slim : publicEvent(slim))}\n\n`); } catch { /* gone */ } }
   }
   /** The investigation behind a job: priced per call, stopped at its cap, and resumed from saved state when there is one. */
+  // SOURCE_LADDER=on: the official rung also asks the registry connectors (their own egress-guarded client). Off, no extra dependency is passed.
+  const ladderRegistry = () => (LADDER.enabled(process.env) && c.registryHttp ? { registry: LADDER.registryFrom({ connectors: require('../engine/registry').CONNECTORS, http: c.registryHttp, env: process.env }) } : {});
   function makeInv(job, resume) {
     job.inv = INVESTIGATOR.createInvestigation({ query: job.input.query, location: job.input.location, market: job.input.market || job.input.country, country: job.input.country, budget: { ...INVESTIGATOR.budgetFromEnv(process.env), ...previewBudget() } },
       { onEvent: ev => liveEmit(job, ev), engines: costedEngines(require('../engines'), (usd, info) => addSpend(job, usd, info)),
-        shouldStop: () => job.capUsd != null && (job.costUsd || 0) >= job.capUsd, resume });
+        shouldStop: () => job.capUsd != null && (job.costUsd || 0) >= job.capUsd, resume, ...ladderRegistry() });
     return job.inv;
   }
   function newLiveJob(ref, input) {

@@ -20,6 +20,9 @@
  */
 const D = require('./dossier');
 const { scanForInjection } = require('../connectors/untrusted');
+const L = require('./sourceLadder');   // the source ladder (SOURCE_LADDER=on); nothing in it is reached while the switch is off
+const AN = require('./analysis');
+const G = require('./grounding');
 
 const DEFAULT_BUDGET = { rounds: 4, leadsPerRound: 6, searches: 25, fetches: 12, leadSearches: 10, leadFetches: 6, maxTokens: 16000, minutes: 15, panel: 0, leadPanel: 2,
   pauseRounds: 12, criticMaxTokens: 8000, questionMaxTokens: 12000, criticPanel: 2, questionPanel: 2, leadMaxTokens: 0, fetchMaxTokens: 0, rankLeads: false, leadLimit: 0,
@@ -76,6 +79,12 @@ ${SCHEMA}`;
 
 /** Country knowledge (data/playbooks.json): leads to verify, never facts to state. Keyed by ISO country code. */
 let PLAYBOOKS = null;
+function playbookData(country) {
+  playbookFor(country);
+  const p = PLAYBOOKS && PLAYBOOKS[String(country || '').toUpperCase()];
+  return p && p.sources ? p : null;
+}
+
 function playbookFor(country) {
   if (!PLAYBOOKS) { try { PLAYBOOKS = require('../data/playbooks.json'); } catch { PLAYBOOKS = {}; } }
   const p = PLAYBOOKS[String(country || '').toUpperCase()];
@@ -302,7 +311,7 @@ function digest(d, max = 14000) {
  * `engines` is the engine layer (or a test double) offering runEach(role, op, args, opts).
  * onEvent receives {type:'progress'|'update'|'done', ...} as work happens; updates carry a full dossier.
  */
-function createInvestigation({ query, location = '', market = '', country = '', languages = [], budget = {} }, { engines = require('../engines'), env = process.env, fetchImpl, onEvent = () => {}, now = () => Date.now(), shouldStop = () => false, resume = null } = {}) {
+function createInvestigation({ query, location = '', market = '', country = '', languages = [], budget = {} }, { engines = require('../engines'), env = process.env, fetchImpl, onEvent = () => {}, now = () => Date.now(), shouldStop = () => false, resume = null, registry = null } = {}) {
   if (!query || String(query).trim().length < 3) throw Object.assign(new Error('name the property to investigate'), { code: 'bad_query' });
   const B = { ...DEFAULT_BUDGET, ...budget };
   let deadline = now() + B.minutes * 60000;
@@ -311,20 +320,35 @@ function createInvestigation({ query, location = '', market = '', country = '', 
     retrieved: new Set(), leads: new Map(), used: new Set(), failed: [], round: 0, lean: false };
   const ctx = { query, location, market, ratePct };
   const emit = ev => { try { onEvent(ev); } catch { /* a listener never breaks the investigation */ } };
-  const snapshot = phase => { const x = build(state, ctx); x.phase = phase; return x; };
+  const LADDER = L.enabled(env);
+  const snapshot = phase => {
+    const x = build(state, ctx); x.phase = phase;
+    // The final analysis runs before the dossier reaches the PDF: basic for the free tier, deep for the premium tier (analysis.js).
+    if (LADDER) { x.ladder = { free: L.view(state.ladder && state.ladder.free), premium: L.view(state.ladder && state.ladder.premium) }; x.analysis = AN.analyse(x, { tier: state.tier || 'free', ladder: state.ladder && state.ladder[state.tier || 'free'], research: state.analysisResearch || null, playbook: playbookData(country) }); }
+    return x;
+  };
   const panelArgs = (prompt, s, f, stage, maxTokens = B.maxTokens) => ({ prompt, maxTokens, rounds: B.pauseRounds, fetchPages: true, maxUses: s, fetchUses: f, stage, ...(B.fetchMaxTokens ? { maxContentTokens: B.fetchMaxTokens } : {}) });
   let followed = 0, outage = false;
-  const absorb = (res, round) => {
+  // rung (source ladder only): keep just what that rung may count (sourceLadder.filterOutput); returns how many findings survived.
+  const absorb = (res, round, rung) => {
+    let admitted = 0;
     for (const r of res.results) {
       state.used.add(r.engine);
-      for (const x of r.retrieved || []) {
+      let reply = null;
+      if (rung) {
+        const seen = new Set((r.retrieved || []).map(x => G.norm(x.url)).filter(Boolean));
+        const f = L.filterOutput(rung, parseLoose(r.text), seen);
+        reply = f.out; admitted += f.admitted;
+      }
+      for (const x of (r.retrieved || []).filter(x => !rung || L.admitsUrl(rung, x.url))) {
         state.retrieved.add(x.url);
         // A page the model read in full that contains text addressed to an AI system is remembered, so what rests on it is never called verified.
         if (x.snippet && scanForInjection(String(x.snippet)).suspicious) (state.suspicious || (state.suspicious = new Set())).add(x.url);
       }
-      ingest(state, parseLoose(r.text), r.engine, round);
+      ingest(state, reply || parseLoose(r.text), r.engine, round);
     }
     for (const f of res.failed || []) state.failed.push({ engine: f.engine, round, error: f.error });
+    return admitted;
   };
   let d = null, swept = false;
   // Resume from saved state (exportState below): a paid investigation interrupted by a restart continues from where it
@@ -335,7 +359,42 @@ function createInvestigation({ query, location = '', market = '', country = '', 
     d = resume.dossier || snapshot('preview'); swept = Boolean(resume.swept);
   }
 
+  /* The source ladder (sourceLadder.js). The tier follows the path: the preview sweep is the free tier (basic depth, stage "sweep", the
+     only stage a free-tier engine may serve), the paid completion is the premium tier (deep, stage "deep", paid engines only). */
+  async function ladderPass(tier, { panel } = {}) {
+    const premium = tier === 'premium', stage = premium ? 'deep' : 'sweep';
+    const searches = premium ? B.deepSearches : B.searches, fetches = premium ? B.deepFetches : B.fetches, maxTokens = premium ? B.maxTokens : B.leanMaxTokens;
+    const size = premium ? B.deepPanel : (panel || B.panel || undefined);
+    const base = premium ? sweepPrompt({ query, location, market, languages, country, known: d ? digest(d, 4000) : '' }) : leanSweepPrompt({ query, location, market, languages, country });
+    const hosts = L.brokerHostsFor(country);
+    const search = rung => async () => {
+      let regFound = 0, regNote = '';
+      if (rung === 'official' && registry && (state.project.promoter_legal_name || state.project.ids.length)) {
+        try {
+          const r = await registry({ name: state.project.promoter_legal_name || '', ids: state.project.ids, country });
+          for (const f of r.facts) { state.raw.push(f); for (const u of f.sources) state.retrieved.add(u); regFound++; }
+          for (const pg of r.pages || []) if (pg && pg.url) state.retrieved.add(pg.url);
+        } catch (e) { regNote = 'registry: ' + String((e && e.message) || e).slice(0, 100); state.failed.push({ engine: 'registry', round: 0, error: regNote }); }
+      }
+      const res = await engines.runEach('research', 'search', panelArgs(L.restriction(rung, { country, hosts }) + base, searches, fetches, stage, maxTokens), { env, fetchImpl, max: size });
+      const admitted = absorb(res, 0, rung);
+      return { count: admitted + regFound, registry: regFound };
+    };
+    const rungs = { official: search('official'), open: search('open') };
+    if (hosts.length) rungs.broker = search('broker');
+    emit({ type: 'progress', stage: premium ? 'deep' : 'sweep', message: premium ? 'Investigating the property in full, official sources first' : 'A first look at the property, official sources first' });
+    const out = await L.runLadder({ rungs, stop: () => shouldStop() });
+    state.ladder = { ...(state.ladder || {}), [tier]: { found: out.found, trace: out.trace } };
+    if (L.allFailed(out.trace)) {
+      const last = out.trace.filter(t => t.status === 'failed').pop();
+      if (premium) state.failed.push({ engine: 'deep', round: 0, error: last.error }); else throw Object.assign(new Error(last.error || 'every source step failed'), { code: 'panel_failed' });
+    }
+    state.lean = !premium; swept = true;
+    return out;
+  }
+
   async function sweep({ panel, lean } = {}) {
+    if (LADDER) { await ladderPass('free', { panel }); d = snapshot('preview'); emit({ type: 'update', stage: 'sweep', dossier: d }); return d; }
     const isLean = lean === undefined ? B.previewMode === 'lean' : Boolean(lean);
     emit({ type: 'progress', stage: 'sweep', message: isLean ? 'A first look at the property is under way' : 'Every engine on the panel is investigating the property' });
     const prompt = isLean ? leanSweepPrompt({ query, location, market, languages, country }) : sweepPrompt({ query, location, market, languages, country });
@@ -354,7 +413,10 @@ function createInvestigation({ query, location = '', market = '', country = '', 
   }
 
   async function complete() {
-    if (state.lean || (!swept && B.previewMode === 'lean')) { if (!shouldStop()) await deepSweep(); else { state.lean = false; swept = true; } }
+    if (LADDER) {
+      state.tier = 'premium';
+      if (!(state.ladder && state.ladder.premium)) { if (!shouldStop()) { try { await ladderPass('premium'); } catch (e) { state.failed.push({ engine: 'deep', round: 0, error: String((e && e.message) || e).slice(0, 120) }); } } state.lean = false; swept = true; d = snapshot('working'); emit({ type: 'update', stage: 'deep', dossier: d }); }
+    } else if (state.lean || (!swept && B.previewMode === 'lean')) { if (!shouldStop()) await deepSweep(); else { state.lean = false; swept = true; } }
     else if (!swept) await sweep();
     deadline = now() + B.minutes * 60000;   // the clock starts when the paid work starts, not at the preview
     const followRound = async label => {
@@ -406,6 +468,17 @@ function createInvestigation({ query, location = '', market = '', country = '', 
       }
     } catch (e) { state.failed.push({ engine: 'questions', error: String((e && e.message) || e).slice(0, 120) }); }
 
+    // Premium only: the deep research step before the PDF. A paid stage ("analysis"), skipped at a spending stop; its notes are kept only
+    // when they cite a page already in the report.
+    if (LADDER && !shouldStop()) {
+      emit({ type: 'progress', stage: 'analysis', message: 'A final analyst is reading the whole file' });
+      try {
+        const res = await engines.runEach('verify', 'complete', { prompt: AN.researchPrompt({ query, digest: digest(d) }), maxTokens: Number(env.SOURCE_LADDER_ANALYSIS_TOKENS) || 6000, stage: 'analysis' }, { env, fetchImpl, max: Number(env.SOURCE_LADDER_ANALYSIS_PANEL) || 1 });
+        const notes = [], missing = [];
+        for (const r of res.results) { const a = AN.acceptResearch(parseLoose(r.text), d); notes.push(...a.notes.map(n => ({ ...n, engine: r.engine }))); missing.push(...a.missing_official); }
+        state.analysisResearch = { notes: notes.slice(0, 10), missing_official: [...new Set(missing)].slice(0, 6) };
+      } catch (e) { state.failed.push({ engine: 'analysis', error: String((e && e.message) || e).slice(0, 120) }); }
+    }
     d = snapshot('complete');
     d.challenges = state.challenges || [];
     emit({ type: 'done', dossier: d });

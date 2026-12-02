@@ -252,6 +252,25 @@ function stampHtml(d) {
 <p class="small">The fingerprint is worked out from the whole report. Open the address to see whether this copy matches the report we hold. A copy that has been edited, or a report that has been corrected since, will not match. A match shows the content is unchanged; it is not an endorsement.</p>`;
 }
 
+/* The final analysis (engine/analysis.js, SOURCE_LADDER=on): present only when the dossier carries one, so a report made with the switch off is unchanged. */
+const TIER_LABEL = { official: 'official record', broker: 'trusted listing site', web: 'open web', social: 'social media' };
+function analysisHtml(d, H) {
+  const a = d.analysis; if (!a) return '';
+  const mix = a.sourceMix || {};
+  const rows = [['Official record', mix.official], ['Trusted listing or broker site', mix.broker], ['Open web', mix.web], ['Social media and forums', mix.social]]
+    .map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v == null ? '\u2014' : v)}</td></tr>`).join('');
+  const deepPart = a.depth === 'deep' ? `
+${(a.conflicts || []).length ? `<h3>Disagreements, read by the rank of the source</h3><ul>${a.conflicts.map(c => `<li><b>${esc(c.field)}</b>: ${c.versions.map(v => `${esc(v.value)} (${esc(TIER_LABEL[v.tier] || v.tier)})`).join('; ')}. ${esc(c.reading)}</li>`).join('')}</ul>` : ''}
+${(a.notes || []).length ? `<h3>What the evidence ranking shows</h3><ul>${a.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+${(a.openWebOnly || []).length ? `<h3>Findings that rest only on the open web</h3><ul>${a.openWebOnly.map(f => `<li>${ID(f.id)} ${esc(f.claim)}</li>`).join('')}</ul>` : ''}
+${a.research && ((a.research.notes || []).length || (a.research.missing_official || []).length) ? `<h3>Deep research notes</h3><p class="meta">Written by an AI analyst reading this file. Each note cites a page already in the report; check it there.</p>${(a.research.notes || []).length ? `<ul>${a.research.notes.map(n => `<li>${esc(n.point)}${n.why ? ' ' + esc(n.why) : ''} <span class="meta">(${esc(TIER_LABEL[n.tier] || n.tier)}; ${n.sources.map(u => link(u, shortUrl(u))).join(', ')})</span></li>`).join('')}</ul>` : ''}${(a.research.missing_official || []).length ? `<h3>Official records still to obtain</h3><ul>${a.research.missing_official.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}` : ''}` : '';
+  return `<section class="pagebreak">${H('analysis', a.depth === 'deep' ? 'Final analysis' : 'How the sources stack up')}
+<p>${esc(a.headline)}</p>
+<table class="glance"><tbody>${rows}</tbody></table>
+${(a.thin || []).length ? `<ul>${a.thin.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${deepPart}
+<p class="meta">Sources are ranked: an official record first, then trusted listing and broker sites, then the open web, which is used only when the first two found nothing. This analysis states what the evidence is; it does not tell you whether to buy.</p></section>`;
+}
+
 function renderDossier(d, { title = 'ShelterKart due-diligence report', pages = {}, indexable = false } = {}) {
   const p = d.project || {}, name = p.name || d.query, c = d.counts || {};
   const top = d.questions.slice(0, 8);
@@ -278,6 +297,7 @@ function renderDossier(d, { title = 'ShelterKart due-diligence report', pages = 
     numbers: area || gaps.length || delay || prices.length, findings: d.sections.length, allq: d.questions.length, tracker: d.questions.length, letters: letterGroups(d).length,
     unreached: d.unreachable && d.unreachable.length, sources: d.sources.length, about: true };
   const toc = SECTIONS.filter(([id]) => has[id]);
+  if (d.analysis) toc.splice(Math.max(0, toc.findIndex(([id]) => id === 'findings')), 0, ['analysis', d.analysis.depth === 'deep' ? 'Final analysis' : 'How the sources stack up', 'How the evidence ranks: official record, listing sites, open web']);
   const H = (id, t) => `<h2 id="sec-${id}">${esc(t)}</h2>`;
   const team = {}; for (const q of d.questions) team[q.to] = (team[q.to] || 0) + 1;
   const teamLine = Object.entries(team).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${n} for ${who(t)}`).join(', ');
@@ -318,6 +338,7 @@ ${gaps.length ? `<h3>Dates</h3><ul>${gaps.map(g => `<li>Marketed "${esc(g.value)
 ${delay ? `<h3>What a delay is worth</h3><p>At ${esc(delay.annualRatePct)}% a year${delay.basis ? ' (' + esc(delay.basis) + ')' : ''}, delay interest is about ${rupees(delay.monthly)} a month for every ${rupees(delay.perAmount)} you have paid. Use the rate in force on the date of delay.</p>` : ''}
 ${prices.length ? `<h3>Prices on one basis</h3><div class="wrap"><table><thead><tr><th>Listing</th><th>Price</th><th>Area (sq ft)</th><th>Per sq ft</th><th>Source</th></tr></thead><tbody>${prices.map(r => `<tr><td>${esc(r.label)}</td><td>${esc(r.currency)} ${Number(r.price).toLocaleString('en-IN')}</td><td>${esc(r.area)}</td><td>${Number(r.perSqft).toLocaleString('en-IN')}</td><td>${r.source ? link(r.source, shortUrl(r.source)) : ''}</td></tr>`).join('')}</tbody></table></div><p class="meta">Advertised prices, not transactions or a valuation.</p>` : ''}</section>` : ''}
 
+${analysisHtml(d, H)}
 <section class="pagebreak">${H('findings', 'What we found')}
 ${d.sections.map(s => `<h3>${esc(s.title)}</h3><ul class="plain">${s.facts.map(f => fact(f, d.ref)).join('')}</ul>`).join('')}</section>
 
@@ -413,6 +434,7 @@ function renderPreviewPdf(d, { price = null, link = '' } = {}) {
   <p style="font-size:1.08rem;color:var(--ink-2);margin-top:1rem">We found ${c.facts || 0} things from ${c.sources || 0} sources and ${c.conflicts || 0} places where sources disagree, and turned them into ${c.questions || 0} questions for the developer's teams. Here is what stood out first.</p>
 </section>
 ${(d.promises || []).length ? `<h2 style="margin-top:1.8rem">Where the marketing and the record part ways</h2><div class="prs">${d.promises.map(promiseCard).join('')}</div>` : ''}
+${d.analysis && d.analysis.headline ? `<div class="lock"><h3>How the sources stack up</h3><p>${esc(d.analysis.headline)}</p></div>` : ''}
 ${top.length ? `<h2 style="margin-top:1.8rem">Three questions to start with</h2>
 <p class="meta">Put these to the developer in writing. Each says who should answer and what a good answer looks like.</p>
 <ol class="plain">${top.map(q => question(q, { track: false })).join('')}</ol>` : ''}
