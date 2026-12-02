@@ -14,7 +14,7 @@ const { ah } = require('../middleware/asyncHandler');
 const { stripPII } = require('../lib/pii');
 
 module.exports = function register(app, c) {
-  const { ACCOUNTS, SEARCH, reportReadLimiter, checkoutResearchLimiter, documentLimiter, gateBrief, localize, pool, registryHttp, researchLimiter, track, trackLimiter } = c;
+  const { ACCOUNTS, SEARCH, scopeGuardResearch, reportReadLimiter, checkoutResearchLimiter, documentLimiter, gateBrief, localize, pool, registryHttp, researchLimiter, track, trackLimiter } = c;
 
   /* The buyer's own document, checked against the research. Never stored,
      never logged, never cached: it exists only for this request. */
@@ -107,7 +107,7 @@ module.exports = function register(app, c) {
     const cap = capOf(process.env), usage = cap > 0 && researchDaily.day === new Date().toISOString().slice(0, 10) ? researchDaily.count / cap : 0;
     res.json({ ok: true, ...BOT.issue(process.env, { usage }) });
   });
-  app.post('/api/research', ACCOUNTS.guard, researchLimiter, ah(async (req, res) => {
+  app.post('/api/research', ACCOUNTS.guard, scopeGuardResearch, researchLimiter, ah(async (req, res) => {
     const { query, location, market } = req.body || {};
     const challenge = challengeFor(req.body);
     if (challenge) return res.status(challenge.status).json(challenge.body);

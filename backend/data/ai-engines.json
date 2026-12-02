@@ -26,6 +26,6 @@
  "roleDefaults": {
   "_note": "Typical tokens and searches per call, my estimates, used only until the quality gate or the meter has real figures (5 calls per agent and engine).",
   "research": { "in": 30000, "out": 3000, "searches": 6 }, "adviser": { "in": 3000, "out": 1500, "searches": 0 },
-  "documents": { "in": 4000, "out": 600, "searches": 0 }, "translate": { "in": 5000, "out": 5000, "searches": 0 }, "verify": { "in": 2500, "out": 800, "searches": 0 }
+  "documents": { "in": 4000, "out": 600, "searches": 0 }, "translate": { "in": 5000, "out": 5000, "searches": 0 }, "verify": { "in": 2500, "out": 800, "searches": 0 }, "scope": { "in": 300, "out": 60, "searches": 0 }
  }
 }

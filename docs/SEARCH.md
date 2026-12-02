@@ -22,6 +22,9 @@ area, city, registration number, phases) and a plain reason it matched, and rese
 - `on`: the page shows candidates first. **Turn on only after reading the shadow comparison, and with the founder's approval of the screen.**
 - `off`: neither runs.
 
+## Scope guard
+What may be searched at all (a property project, developer, locality or registration number) is checked before research starts, when `SEARCH_SCOPE=on`: `docs/search/SCOPE-GUARD.md`.
+
 ## The index
 Empty at start: there is no verified project list yet. It grows from every project ShelterKart researches, and an admin can load
 projects with `POST /api/admin/search/projects` (format in `backend/data/search/README.md`; every entry needs its source).

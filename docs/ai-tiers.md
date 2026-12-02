@@ -10,6 +10,8 @@ The client's rule: the preview is sourced on free AI, paid AI runs only for paid
 
 Nothing changes until one of them is set. A preview whose engines are not set up fails like any outage; it never falls back to a paid engine.
 
+The search scope check (role and stage `scope`, `docs/search/SCOPE-GUARD.md`) is on the free side with the sweep: its prompt holds only the query and location the buyer typed, so a free-tier engine may serve it, `AI_PREVIEW_ENGINES` limits it when set, and `AI_PAID_ENGINES` does not apply to it.
+
 ## Why a separate list for free keys
 
 Whether a key is "free" belongs to the key, not to the vendor, so it is a setting. The agent research of 11 Nov (`plan-2026-11-11/RESEARCH-pricing-and-free-tiers.md`, unconfirmed beyond its own sources) reports that Google's free Gemini API tier may use prompts for training with human review, and that paid use does not. A sweep prompt contains only the property name and location the buyer typed, which is why it may go to a free tier; a document, a buyer's contact details or a finished paid report must not.

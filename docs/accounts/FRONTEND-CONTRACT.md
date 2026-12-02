@@ -55,6 +55,10 @@ The server-rendered pages `/r/:ref` and `/r/:ref/pdf` redirect or refuse an unsi
 
 When the dialog opens, send one analytics event: `POST /api/track` with `{ "event": "signin_wall", "path": "/" }`, like the other page events. The server records the code request and the sign-in itself, so nothing else is needed; no user id or address goes into analytics.
 
+### A search that is not a property search (422)
+
+With the server setting `SEARCH_SCOPE=on`, `POST /api/investigate` and `POST /api/research` answer 422 `{ ok: false, code: "out_of_scope", error, examples }` when the text is not a project, a developer, a locality or a registration number (a recipe, a link, a phone number, keyboard mash, a request to the assistant). Nothing was started and nothing was counted against the visitor's limit, so they can try again at once. Show `error` as it is (it is plain text, already worded for the buyer), offer `examples` as tappable suggestions that fill the box, keep what they typed so they can edit it, and do not retry the same text. This reply comes after the sign-in check, so an unsigned visitor still sees the 401 first. With the setting off (the default) this reply never occurs. See `docs/search/SCOPE-GUARD.md`.
+
 ## 4. Payment
 
 - Remove the e-mail and phone fields from `PayModal`. The receipt and the report go to the account e-mail.

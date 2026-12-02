@@ -234,6 +234,8 @@ paths:
         allow-listed preview with `locked: true`.
         When `lang` names an enabled language other than English the brief is translated after gating; a translation failure falls back to English.
         The price shown in `paywall` uses `country` from the body (or the query string), else the network's suggestion.
+        With `SEARCH_SCOPE=on` a query that is not a property search (a project, developer, locality or registration number) is refused with 422 `out_of_scope` before `researchLimiter`,
+        the proof of work and any cost; a search answerable from memory is in scope by definition.
       security:
         - {}
         - accessToken: []
@@ -256,6 +258,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
         '403': {$ref: '#/components/responses/OriginNotAllowed'}
+        '422': {$ref: '#/components/responses/OutOfScope'}
         '428':
           description: A new search needs the proof of work and `pow` was missing or not accepted.
           content:
@@ -675,8 +678,9 @@ paths:
         report ref, so quote, checkout, verification, webhooks and access tokens serve it unchanged. The same project (same words in name and location, same country) is reused for 30 days
         and returns 200 with `reused: true`.
 
-        Order of checks: input (400), research paused (503 `paused`), reuse (200), proof of work (428), daily and per-market caps and the AI daily maximum (503 `paused`),
-        concurrency (429), then the job starts (202).
+        Order of checks: sign-in (when `ACCOUNTS_SEARCH_GATE=start`), the search scope guard (422 `out_of_scope`, only with `SEARCH_SCOPE=on`; a query already investigated is in scope),
+        `researchLimiter`, input (400), research paused (503 `paused`), reuse (200), proof of work (428), daily and per-market caps and the AI daily maximum (503 `paused`),
+        concurrency (429), then the job starts (202). The scope guard comes before every limiter and allowance, so a blocked query costs nothing; an input outside 3 to 120 characters is left to the 400 below.
       security: []
       x-rate-limit: researchLimiter
       x-source: backend/server.js:714
@@ -721,6 +725,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
         '403': {$ref: '#/components/responses/OriginNotAllowed'}
+        '422': {$ref: '#/components/responses/OutOfScope'}
         '428':
           description: The proof of work is missing or not accepted. Unlike `POST /api/research`, no `reason` is returned.
           content:
@@ -3312,6 +3317,37 @@ paths:
         '403': {description: 'Signed in, but no paid purchase (`not_premium`).', content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
         '500': {description: 'The search stopped early (`error`).', content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
         '503': {description: 'No engine is set up (`no_engine`), or every engine failed (`unavailable`).', content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+  /api/admin/search/scope:
+    get:
+      operationId: adminSearchScope
+      tags: [Admin]
+      summary: Search scope guard counters for today
+      description: 'Whether the guard (`SEARCH_SCOPE`) and its classifier (`SCOPE_CLASSIFIER`) are on, and today''s counts (UTC day): queries allowed and blocked, blocked by which layer (`rules`, `classifier`), classifier calls made, verdicts served from the cache, queries let through because the classifier was unavailable, slow or answered badly (`failOpen`, by reason), and classifications refused by the per-network limit. No query text is kept.'
+      security:
+        - adminBasic: []
+      x-source: backend/modules/search.js
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: {type: boolean, const: true}
+                  enabled: {type: boolean}
+                  classifier: {type: boolean}
+                  day: {type: string}
+                  allowed: {type: integer}
+                  blocked: {type: integer}
+                  blockedBy: {type: object, additionalProperties: {type: integer}}
+                  classified: {type: integer}
+                  cacheHits: {type: integer}
+                  cacheSize: {type: integer}
+                  failOpen: {type: integer}
+                  failOpenBy: {type: object, additionalProperties: {type: integer}}
+                  limited: {type: integer}
+        '401': {$ref: '#/components/responses/AdminUnauthorized'}
   /api/admin/search/premium/episodes:
     get:
       operationId: adminPremiumEpisodes
@@ -4679,6 +4715,18 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
+    OutOfScope:
+      description: 'Only with `SEARCH_SCOPE=on`. The query is not a ShelterKart search (a property project, a developer, a locality or a registration number), so nothing was started and nothing was counted: not `researchLimiter`, not a daily allowance, not an AI research call. `error` is a plain message to show the buyer and `examples` are three things to try. Show the message and keep what the buyer typed so they can edit it. Never retry the same text. See `docs/search/SCOPE-GUARD.md`.'
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [ok, code, error, examples]
+            properties:
+              ok: {type: boolean, const: false}
+              code: {type: string, const: out_of_scope}
+              error: {type: string, example: 'ShelterKart researches property projects, the developers behind them and RERA registration numbers. Try a project name (for example Lodha Park), a developer, or a registration number.'}
+              examples: {type: array, items: {type: string}, example: ['Lodha Park', 'Godrej Reserve, Kandivali', 'P51800012345']}
     OriginNotAllowed:
       description: 'The request carried an `Origin` header that is not in `ALLOWED_ORIGINS`. The body is `{ "ok": false, "error": "Origin not allowed" }`. Applies to every route.'
       content:
