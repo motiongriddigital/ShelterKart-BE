@@ -69,6 +69,7 @@
 {"method":"get","path":"/start","handlers":1},
 {"method":"get","path":"/assets/report-live.js","handlers":1},
 {"method":"post","path":"/api/investigate","handlers":4},
+{"method":"post","path":"/api/investigate/:ref/confirm","handlers":3},
 {"method":"get","path":"/api/investigate/:ref/events","handlers":2},
 {"method":"post","path":"/api/investigate/:ref/contact","handlers":3},
 {"method":"get","path":"/api/investigate/:ref/price","handlers":2},

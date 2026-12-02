@@ -4,6 +4,7 @@ const { cites } = require('../engine/briefPages');
 const PRICING = require('../pricing');
 const INVESTIGATOR = require('../engine/investigator');
 const LADDER = require('../engine/sourceLadder');
+const DEVCHK = require('../engine/developerCheck');
 const DOSSIER_BRIEF = require('../engine/dossierBrief');
 const { alertOperator, pdfAttachment } = require('../engine/delivery');
 const { reportLink } = require('../engine/delivery');
@@ -139,19 +140,20 @@ module.exports = function setup(c) {
   }
   function persistJob(job) {
     job.updatedAt = Date.now();
-    const saved = job.inv ? job.inv.exportState() : (job.saved || null);
+    const extra = { ...(job.notFound ? { notFound: job.notFound } : {}), ...(job.confirm ? { confirm: job.confirm } : {}) };
+    const saved = job.inv ? { ...job.inv.exportState(), ...extra } : (job.saved || (Object.keys(extra).length ? extra : null));
     JOBS.save({ ref: job.ref, input: job.input, key: job.key || null, status: job.status, paid: Boolean(job.paid), purchaseId: job.purchaseId || null, contact: job.contact || null,
       costUsd: job.costUsd || 0, stageCosts: job.stageCosts || null, capUsd: job.capUsd == null ? null : job.capUsd, delivered: Boolean(job.delivered), createdAt: job.createdAt || Date.now(),
       failedAt: job.failedAt || null, failError: job.failError || null, failReason: job.failReason || null, previewFailedAt: job.previewFailedAt || null, updatedAt: job.updatedAt, saved });
     /* A job that is not working keeps only its saved state, not the whole running investigation, for as long as it is kept (30 days): an unpaid first look, a finished
        report, a failed one. A paid completion that needs it again rebuilds it from that state, exactly as after a restart. */
-    if (job.inv && (job.status === 'done' || job.status === 'failed' || (job.status === 'preview' && !job.paid))) { job.saved = saved; job.inv = null; }
+    if (job.inv && (job.status === 'done' || job.status === 'failed' || job.status === 'not_found_in_country' || job.status === 'needs_confirmation' || (job.status === 'preview' && !job.paid))) { job.saved = saved; job.inv = null; }
   }
   const fullAccess = (req, ref, token) => (ACCOUNTS.enabled ? ACCOUNTS.entitled(req, ref) : tokenGrants(token ? String(token) : '', ref));
   const ownsPurchase = async (req, purchaseId) => { const u = await ACCOUNTS.user(req); return Boolean(u) && (await pool.query(`SELECT 1 FROM report_purchases WHERE id=$1 AND user_id=$2`, [purchaseId, u.id])).rows.length > 0; };
   const grantOf = (ref, purchaseId) => (ACCOUNTS.enabled ? { ok: true, entitled: true } : { ok: true, token: issueToken(ref, process.env.ACCESS_TOKEN_SECRET, 30, Date.now(), purchaseId) });
   const investigateCap = () => { const v = process.env.INVESTIGATE_DAILY_CAP; return v === undefined || v === '' ? 100 : Number(v); };
-  const publicEvent = e => ({ type: e.type, stage: e.stage, phase: e.phase, counts: e.counts, ...(e.stage === 'sweep' || e.type === 'error' ? { message: e.message } : {}), ...(e.type === 'error' && e.reason ? { reason: e.reason, ...(e.retryAt ? { retryAt: e.retryAt } : {}) } : {}) });
+  const publicEvent = e => ({ type: e.type, stage: e.stage, phase: e.phase, counts: e.counts, ...(e.type === 'not_found' ? { notFound: e.notFound } : {}), ...(e.type === 'needs_confirmation' ? { confirm: e.confirm } : {}), ...(e.stage === 'sweep' || e.type === 'error' ? { message: e.message } : {}), ...(e.type === 'error' && e.reason ? { reason: e.reason, ...(e.retryAt ? { retryAt: e.retryAt } : {}) } : {}) });
   function saveLiveDossier(job, d) {
     d.ref = job.ref;
     const prev = getByRef(job.ref) || {};
@@ -166,7 +168,11 @@ module.exports = function setup(c) {
   function liveEmit(job, ev) {
     const slim = { type: ev.type, stage: ev.stage, round: ev.round, message: ev.message, phase: ev.dossier && ev.dossier.phase, counts: ev.dossier && ev.dossier.counts, ...(ev.reason ? { reason: ev.reason } : {}), ...(ev.retryAt ? { retryAt: ev.retryAt } : {}) };
     job.events.push({ at: Date.now(), ...slim }); if (job.events.length > 200) job.events.shift();
-    if (ev.dossier) saveLiveDossier(job, ev.dossier);
+    /* A result that does not belong to the selected country, or a developer search whose name has not been checked yet, is not stored as the report: until the
+       search is accepted there is no report page and no PDF behind this reference (SEARCH_COUNTRY_STRICT, SEARCH_DEVELOPER_CHECK). */
+    const devSearch = job.input && job.input.searchFor === 'developer';
+    const held = ev.dossier && (devSearch ? (!job.input.entity && !job.devChecked && DEVCHK.enabled(process.env)) : (ev.dossier.countryCheck && ev.dossier.countryCheck.accept === false));
+    if (ev.dossier && !held) saveLiveDossier(job, ev.dossier);
     if (ev.dossier || ev.type === 'done' || ev.type === 'error') persistJob(job);
     for (const l of job.listeners) { try { l.res.write(`event: ${ev.type}\ndata: ${JSON.stringify(l.full ? slim : publicEvent(slim))}\n\n`); } catch { /* gone */ } }
   }
@@ -174,7 +180,7 @@ module.exports = function setup(c) {
   // SOURCE_LADDER=on: the official rung also asks the registry connectors (their own egress-guarded client). Off, no extra dependency is passed.
   const ladderRegistry = () => (LADDER.enabled(process.env) && c.registryHttp ? { registry: LADDER.registryFrom({ connectors: { ...require('../engine/registry').CONNECTORS, ...require('../engine/registry').LADDER_CONNECTORS }, http: c.registryHttp, env: process.env }) } : {});
   function makeInv(job, resume) {
-    job.inv = INVESTIGATOR.createInvestigation({ query: job.input.query, location: job.input.location, market: job.input.market || job.input.country, country: job.input.country, budget: { ...INVESTIGATOR.budgetFromEnv(process.env), ...previewBudget() } },
+    job.inv = INVESTIGATOR.createInvestigation({ query: job.input.query, location: job.input.location, market: job.input.market || job.input.country, country: job.input.country, entity: job.input.entity || null, budget: { ...INVESTIGATOR.budgetFromEnv(process.env), ...previewBudget() } },
       { onEvent: ev => liveEmit(job, ev), engines: costedEngines(require('../engines'), (usd, info) => addSpend(job, usd, info)),
         shouldStop: () => job.capUsd != null && (job.costUsd || 0) >= job.capUsd, resume, ...ladderRegistry() });
     return job.inv;
@@ -260,6 +266,7 @@ module.exports = function setup(c) {
   function restore(rec) {
     if (jobIsStale(rec)) { JOBS.remove(rec.ref); return; }
     const job = { ...rec, listeners: new Set(), events: [], inv: null, completing: false };
+    if (rec.status === 'not_found_in_country' || rec.status === 'needs_confirmation') { job.notFound = (rec.saved && rec.saved.notFound) || null; job.confirm = (rec.saved && rec.saved.confirm) || null; liveJobs.set(rec.ref, job); if (rec.key && Date.now() - (rec.createdAt || 0) < 30 * 24 * 3600 * 1000) liveIndex.set(rec.key, { ref: rec.ref, at: rec.createdAt }); return; }   // no report, no PDF: only the answer the buyer was shown
     if (rec.status === 'sweeping' && !(rec.saved && rec.saved.swept)) job.status = 'interrupted';
     if (rec.status === 'completing') job.status = 'preview';
     liveJobs.set(rec.ref, job);
@@ -339,5 +346,7 @@ module.exports = function setup(c) {
     res.on('close', end); setTimeout(end, 15 * 60 * 1000).unref();
     return true;
   }
-  Object.assign(c, { jobsReady, watchRemote, briefFor, DELIVERY, FP, PDFS, makePreviewPdf, pdfCtx, indexPreview, previewTwin, purgeLiveJobs, pruneLiveJobs, addSpend, completeLive, dayOf, fullAccess, grantOf, investigateCap, investigateDaily, liveEmit, liveIndex, liveJobs, marketCap, newLiveJob, notifyOps, num, onReportPaid, overDailyMax, ownsPurchase, persistJob, previewBudget, previewPanel, publicEvent, retryFailedReport, spend });
+  /** The first look of a developer search passed its check: the report may now be stored and shown. */
+  const releaseDossier = job => { job.devChecked = true; if (job.inv && job.inv.dossier) saveLiveDossier(job, job.inv.dossier); };
+  Object.assign(c, { releaseDossier, jobsReady, watchRemote, briefFor, DELIVERY, FP, PDFS, makePreviewPdf, pdfCtx, indexPreview, previewTwin, purgeLiveJobs, pruneLiveJobs, addSpend, completeLive, dayOf, fullAccess, grantOf, investigateCap, investigateDaily, liveEmit, liveIndex, liveJobs, marketCap, newLiveJob, notifyOps, num, onReportPaid, overDailyMax, ownsPurchase, persistJob, previewBudget, previewPanel, publicEvent, retryFailedReport, spend });
 };
