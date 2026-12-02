@@ -36,5 +36,7 @@ module.exports = function setup(c) {
     const fetchFile = (url, { headers }) => guardedFetch(url, { allowSet: allow, headers, timeoutMs: 60000 }).then(r => r.response);
     return loadBulk({ spec, pool, fetchFile, log: m => console.log(m), ...opts });
   };
-  Object.assign(c, { registryHttp, runSourceHealth, runBulk, BULK_SPECS });
+  /* Confirm a developer through RERA: the registered promoters matching a name, as a list of candidates (engine/reraStates.js findPromoters). Off unless SOURCE_LADDER=on. */
+  const findPromoters = (name, opts = {}) => require('../engine/reraStates').findPromoters(name, { http: registryHttp, env: process.env, ...opts });
+  Object.assign(c, { registryHttp, runSourceHealth, runBulk, BULK_SPECS, findPromoters });
 };

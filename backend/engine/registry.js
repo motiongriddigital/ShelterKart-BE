@@ -13,7 +13,7 @@
  *   ie  CRO open data         (CRO data dictionary read; CKAN; CC BY 4.0)
  *   tw  MOEA GCIS open data   (official Swagger read; usage notification required)
  *   in  IBBI claims register  (per-CIN pages; insolvency only)
- *   in  state RERA portals    (SOURCE_LADDER=on only: Karnataka, Bihar, Andhra Pradesh, Haryana, by registration number; engine/reraStates.js)
+ *   in  state RERA portals    (SOURCE_LADDER=on only: Karnataka, Bihar, Andhra Pradesh, Haryana, Assam, Jammu and Kashmir, Chhattisgarh, Tripura, by registration number; findPromoters confirms a developer by name; engine/reraStates.js)
  *   pl  KRS Open API          (live extract seen 7 Nov 2026; by KRS number only, no name search)
  *   lv  Register of Enterprises bulk file (CC0; loaded daily by engine/bulk, looked up locally)
  *   us  SEC EDGAR             (documented endpoints; field names NOT yet seen live; off until SEC_USER_AGENT is set)
@@ -609,7 +609,8 @@ const DISABLED_CONNECTORS = { mh: indiaMahaRera };
 // number without login or CAPTCHA (engine/reraStates.js; evidence: docs/connectors/india-official-sources.md). This connector is in
 // LADDER_CONNECTORS and NOT in CONNECTORS, so the research lane, the nightly health run and the egress allow-list are unchanged while
 // the switch is off. IBBI still runs first, by CIN; each state portal runs only for a registration number of its own shape and only
-// while its own health state is not "down" (engine/health.js, markets in-ka, in-br, in-ap, in-hr).
+// while its own health state is not "down" (engine/health.js, markets in-ka, in-br, in-ap, in-hr, in-as, in-jk, in-cg, in-tr). `findPromoters(name, ctx)` is the
+// other way in: it searches the portals' lists by promoter name and returns every distinct registered promoter that matches (engine/reraStates.js).
 const RERA = require('./reraStates');
 const RERA_BUDGET_MS = 30000;
 const indiaOfficial = {
@@ -640,6 +641,7 @@ const indiaOfficial = {
     return { match: first ? first.match : null, findings, pages: parts.flatMap(r => (r && r.pages) || []) };
   }
 };
+indiaOfficial.findPromoters = (name, ctx = {}) => RERA.findPromoters(name, ctx);
 const LADDER_CONNECTORS = { in: indiaOfficial };
 
 module.exports = { CONNECTORS, DISABLED_CONNECTORS, LADDER_CONNECTORS, RERA_STATE_CONNECTORS: RERA.CONNECTORS, RERA_MARKETS: RERA.MARKETS, nameScore, queryVariants, pickBest, clean };
