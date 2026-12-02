@@ -30,6 +30,7 @@ function check(env = process.env) {
     if (!(has(env, 'RAZORPAY_KEY_ID') && has(env, 'RAZORPAY_KEY_SECRET') && has(env, 'ACCESS_TOKEN_SECRET')))
       warnings.push('PAYMENTS_ENABLED is true but the paywall will NOT lock reports: it needs RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and ACCESS_TOKEN_SECRET together, so every report is free until they are set.');
   }
+  if (String(env.PDF_DELIVERY || '').toLowerCase() === 'email' && !require('./delivery').emailProvider(env)) (env.NODE_ENV === 'production' ? errors : warnings).push('PDF_DELIVERY=email but no e-mail provider is set up (RESEND_API_KEY, POSTMARK_SERVER_TOKEN or BREVO_API_KEY, with DELIVERY_FROM; DELIVERY_EMAIL_PROVIDER=console is development only): nobody could get a PDF. Set a provider, or remove PDF_DELIVERY.');
   for (const problem of require('../lib/origins').originProblems(env)) (env.NODE_ENV === 'production' ? errors : warnings).push(problem);
   if (!has(env, 'ALLOWED_ORIGINS') && !['development', 'test'].includes(env.NODE_ENV))
     warnings.push('ALLOWED_ORIGINS is empty and NODE_ENV is not "development": browsers on other websites are refused. Set ALLOWED_ORIGINS, or NODE_ENV=development on a developer machine.');

@@ -19,6 +19,7 @@ const EXTRA_CSS = `
 .prog{background:var(--gold-wash);border-left:3px solid var(--gold);padding:.7rem 1rem;margin:1.2rem 0;font-size:.95rem}
 .bar{display:flex;flex-wrap:wrap;gap:.8rem 1.2rem;align-items:center;justify-content:space-between;padding:1rem 0;border-bottom:1px solid var(--rule)}
 .bar a.pdf{background:var(--ink);color:#fff;text-decoration:none;padding:.5rem 1rem;font-weight:600}
+.pmf{display:flex;flex-wrap:wrap;gap:.5rem .7rem;align-items:end;font-size:.88rem}.pmf label{display:grid;gap:.25rem}.pmf input{font:inherit;padding:.5rem .65rem;border:1px solid #c9d2df;border-radius:3px;min-width:15rem}.pmf button{background:var(--ink);color:#fff;border:0;padding:.55rem 1rem;font:inherit;font-weight:600;cursor:pointer}#sk-pdfmail-msg{flex-basis:100%;min-height:1.2em}
 .ulf{display:grid;gap:.7rem;margin-top:.9rem;max-width:26rem}
 .ulf label{display:grid;gap:.25rem;font-size:.88rem;color:#dfe5ee}
 .ulf input,.ulf select{font:inherit;padding:.55rem .65rem;border:1px solid #c9d2df;border-radius:3px;background:#fff;color:var(--ink)}
@@ -62,8 +63,11 @@ function workingPage({ ref, query }) {
 <p class="meta">You can leave this page open, or come back to this address later.</p></section>`, { ref, live: 'on', phase: 'starting' });
 }
 
+/** PDF_DELIVERY=email: the PDF is mailed, not downloaded. A small form in the bar of the report (script below posts it). */
+const mailForm = (ref, what) => `<form id="sk-pdfmail" class="pmf" data-ref="${esc(ref)}"><label>E-mail me ${esc(what)} (PDF)<input name="email" type="email" autocomplete="email" required></label><button type="submit">Send the PDF</button><span id="sk-pdfmail-msg" role="status" aria-live="polite"></span></form>`;
+
 /** The free preview, with the unlock form in place of the plain button. */
-function previewPage(d, { ref, price, country = 'IN', held = false, payments = true, pdf = false }) {
+function previewPage(d, { ref, price, country = 'IN', held = false, payments = true, pdf = false, mail = false }) {
   const html = H.renderPreview(B.previewDossier(d), { price });
   const form = held ? `<p>A person is checking this report before it can be unlocked. This usually takes less than a working day; this page updates when it is ready.</p>`
     : !payments ? `<p>Payments are not switched on yet.</p>`
@@ -72,14 +76,14 @@ function previewPage(d, { ref, price, country = 'IN', held = false, payments = t
 <label>Billing country<select name="country">${options(country)}</select></label>
 <button type="submit">Unlock the full report</button><p id="sk-unlock-msg" role="status" aria-live="polite"></p></form>`;
   const out = html.replace(/<a class="btn" href="#unlock">Unlock the full report<\/a>/, form);
-  const top = pdf && !held ? `<div class="bar"><span class="meta">Free preview</span><a class="pdf" href="/r/${encodeURIComponent(ref)}/preview.pdf">Download the free preview (PDF)</a></div>` : '';
+  const top = pdf && !held ? `<div class="bar"><span class="meta">Free preview</span>${mail ? mailForm(ref, 'the free preview') : `<a class="pdf" href="/r/${encodeURIComponent(ref)}/preview.pdf">Download the free preview (PDF)</a>`}</div>` : '';
   return inject(out, { top, data: { ref, live: d.phase === 'preview' ? 'off' : 'on', phase: d.phase || 'preview' } });
 }
 
 /** The full report for a buyer who has paid, live until the investigation completes. */
-function fullPage(d, { ref, token, pdf = true }) {
+function fullPage(d, { ref, token, pdf = true, mail = false }) {
   const done = d.phase === 'complete';
-  const top = `<div class="bar"><span class="meta">Report ${esc(ref)}${done ? ', complete' : ''}</span>${pdf ? `<a class="pdf" href="/r/${encodeURIComponent(ref)}/pdf?t=${encodeURIComponent(token)}">Download the PDF</a>` : '<span class="meta">Use your browser\'s print to save a PDF.</span>'}</div>
+  const top = `<div class="bar"><span class="meta">Report ${esc(ref)}${done ? ', complete' : ''}</span>${pdf ? (mail ? mailForm(ref, 'the full report') : `<a class="pdf" href="/r/${encodeURIComponent(ref)}/pdf?t=${encodeURIComponent(token)}">Download the PDF</a>`) : '<span class="meta">Use your browser\'s print to save a PDF.</span>'}</div>
 ${done ? '' : '<p id="sk-progress" class="prog" role="status" aria-live="polite">The investigation is still following leads. New findings and questions appear here as they arrive, and we e-mail you when it is complete.</p>'}`;
   return inject(H.renderDossier(d), { top, data: { ref, token, live: done ? 'off' : 'on', phase: d.phase || 'working' } });
 }
@@ -119,6 +123,15 @@ const SCRIPT = `(function () {
     (sf.getAttribute('data-bot') === 'on'
       ? fetch('/api/research/challenge').then(function (r) { return r.json(); }).then(function (c) { msg.textContent = 'A quick check that you are not a robot'; return solve(c.token, c.bits).then(function (s) { return go({ token: c.token, solution: s }); }); })
       : go()).catch(function () { msg.textContent = 'The investigation could not start. Please try again.'; btn.disabled = false; });
+  });
+  var pm = $('sk-pdfmail');
+  if (pm) pm.addEventListener('submit', function (e) {
+    e.preventDefault(); var msg = $('sk-pdfmail-msg'), btn = pm.querySelector('button'); btn.disabled = true; msg.textContent = 'Sending the PDF';
+    post('/api/report/' + encodeURIComponent(pm.getAttribute('data-ref')) + '/email-pdf' + (token ? '?t=' + encodeURIComponent(token) : ''), { email: pm.email.value.trim() }).then(function (r) {
+      if (r.ok) { msg.textContent = 'Sent to ' + r.to + '. It should be in your inbox in a minute.'; btn.disabled = false; return; }
+      if (r.status === 401) { location.href = '/signin?next=' + encodeURIComponent(location.pathname + location.search); return; }
+      msg.textContent = r.error || 'The PDF could not be sent. Please try again.'; btn.disabled = false;
+    }).catch(function () { msg.textContent = 'The PDF could not be sent. Please try again.'; btn.disabled = false; });
   });
   function loadRzp() { return new Promise(function (ok, no) { if (window.Razorpay) return ok(); var s = document.createElement('script'); s.src = 'https://checkout.razorpay.com/v1/checkout.js'; s.onload = ok; s.onerror = function () { no(new Error('The payment window could not load. Please try again.')); }; document.head.appendChild(s); }); }
   var uf = $('sk-unlock');
