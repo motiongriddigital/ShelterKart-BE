@@ -40,7 +40,7 @@ function engines(script, { analysis = true } = {}) {
     }
   };
 }
-const make = (script, env = { SOURCE_LADDER: 'on' }, extra = {}) => { const e = engines(script, extra); return { e, inv: INV.createInvestigation({ query: 'Hubtown Celeste', location: 'Worli, Mumbai', country: extra.country === undefined ? 'IN' : extra.country, budget: { searches: 6, fetches: 2 } }, { engines: e, env, ...(extra.registry ? { registry: extra.registry } : {}) }) }; };
+const make = (script, env = { SOURCE_LADDER: 'on', SOURCE_LADDER_BROKERS: 'on' }, extra = {}) => { const e = engines(script, extra); return { e, inv: INV.createInvestigation({ query: 'Hubtown Celeste', location: 'Worli, Mumbai', country: extra.country === undefined ? 'IN' : extra.country, budget: { searches: 6, fetches: 2 } }, { engines: e, env, ...(extra.registry ? { registry: extra.registry } : {}) }) }; };
 const researchRungs = e => e.calls.filter(c => c.role === 'research').map(c => c.rung);
 
 (async () => {
@@ -65,6 +65,15 @@ const researchRungs = e => e.calls.filter(c => c.role === 'research').map(c => c
     const d = await inv.sweep();
     assert.deepStrictEqual(researchRungs(e), ['official', 'broker', 'open']); assert.strictEqual(d.ladder.free.found, 'open');
     assert.strictEqual(d.sections.flatMap(s => s.facts)[0].status, 'reported'); assert.strictEqual(d.analysis.findingsByTier.web, 1);
+  });
+  await t('with the broker hold (the default) an empty official rung goes straight to the open web, and the trace says the broker rung was skipped', async () => {
+    const { e, inv } = make({ official: { url: null }, broker: { url: BRK }, open: { url: WEB } }, { SOURCE_LADDER: 'on' });
+    const d = await inv.sweep();
+    assert.deepStrictEqual(researchRungs(e), ['official', 'open']); assert.strictEqual(d.ladder.free.found, 'open');
+    assert.deepStrictEqual(d.ladder.free.rungs.map(r => r.status), ['empty', 'skipped', 'found']);
+    assert.match(d.analysis.headline, /trusted listing step was not used for this search/); assert.ok(!/listing sites returned nothing usable/.test(d.analysis.headline));
+    const withFound = make({ official: { url: OFF }, broker: { url: BRK }, open: { url: WEB } }, { SOURCE_LADDER: 'on' }); await withFound.inv.sweep();
+    assert.deepStrictEqual(researchRungs(withFound.e), ['official']);
   });
   await t('an official page the engine cites but never retrieved is worth nothing: the ladder goes down a rung', async () => {
     const { e, inv } = make({ official: { url: OFF, retrieve: false }, broker: { url: BRK }, open: { url: WEB } });
@@ -119,7 +128,7 @@ const researchRungs = e => e.calls.filter(c => c.role === 'research').map(c => c
   });
   await t('a spending stop skips the deep ladder and the analysis pass', async () => {
     const e = engines({ official: { url: OFF } });
-    const inv = INV.createInvestigation({ query: 'Hubtown Celeste', country: 'IN' }, { engines: e, env: { SOURCE_LADDER: 'on' }, shouldStop: () => true });
+    const inv = INV.createInvestigation({ query: 'Hubtown Celeste', country: 'IN' }, { engines: e, env: { SOURCE_LADDER: 'on', SOURCE_LADDER_BROKERS: 'on' }, shouldStop: () => true });
     await inv.complete();
     assert.ok(!e.calls.some(c => c.stage === 'analysis' || c.stage === 'deep'));
   });
@@ -127,7 +136,7 @@ const researchRungs = e => e.calls.filter(c => c.role === 'research').map(c => c
     const a = make({ official: { url: OFF } }); await a.inv.sweep(); await a.inv.complete();
     const saved = JSON.parse(JSON.stringify(a.inv.exportState()));
     const e2 = engines({ official: { url: OFF } });
-    const inv2 = INV.createInvestigation({ query: 'Hubtown Celeste', country: 'IN' }, { engines: e2, env: { SOURCE_LADDER: 'on' }, resume: { state: saved.state, dossier: saved.dossier, swept: true } });
+    const inv2 = INV.createInvestigation({ query: 'Hubtown Celeste', country: 'IN' }, { engines: e2, env: { SOURCE_LADDER: 'on', SOURCE_LADDER_BROKERS: 'on' }, resume: { state: saved.state, dossier: saved.dossier, swept: true } });
     await inv2.complete();
     assert.ok(!e2.calls.some(c => c.stage === 'deep'), 'the premium ladder was not run again');
   });

@@ -18,7 +18,7 @@ function setup(envOver = {}) {
   /* a browser: keeps its cookies between requests, as one visitor on one address */
   const browser = (ip = '9.9.9.9') => {
     const jar = {};
-    const send = async (mw, { params = {}, accept = '*/*', status = 200 } = {}) => {
+    const send = async (mw, { params = {}, accept = '*/*', status = 200, answer = null } = {}) => {
       const cookie = Object.entries(jar).map(([k, v]) => k + '=' + v).join('; ');
       const req = { ip, params, headers: { cookie, accept }, originalUrl: '/x', get: k => (k === 'cookie' ? cookie : undefined) };
       const out = { code: 200, headers: {}, cookies: [], body: undefined, location: null, passed: false }, fin = [];
@@ -26,6 +26,7 @@ function setup(envOver = {}) {
         append(k, v) { if (k === 'Set-Cookie') { out.cookies.push(v); const [kv] = v.split(';'), i = kv.indexOf('='); jar[kv.slice(0, i)] = kv.slice(i + 1); } return this; },
         getHeader() { return undefined; }, set() { return this; }, on(ev, f) { if (ev === 'finish') fin.push(f); } };
       await new Promise(resolve => { mw(req, res, err => { out.passed = !err; resolve(); }); setTimeout(resolve, 30); });
+      if (out.passed && answer) { res.status(202).json(answer); await new Promise(r => setTimeout(r, 15)); }
       if (out.passed && status >= 400) { res.statusCode = status; fin.forEach(f => f()); await new Promise(r => setTimeout(r, 5)); }
       out.req = req; return out;
     };
@@ -135,6 +136,20 @@ const keys = o => Object.keys(o).sort().join(',');
     assert((await b.send(A.meterView, { params: { ref: 'SK-HHHHHHHHHHH2' } })).passed);
     assert((await b.send(A.meterView, { params: { ref: 'SK-HHHHHHHHHHH3' } })).passed);
     assert.strictEqual((await b.send(A.meterView, { params: { ref: 'SK-HHHHHHHHHHH4' } })).passed, false);
+  });
+  await t('the report a search answers with is the visitor\'s before the answer leaves: the very next request for it is free, with no touch in between', async () => {
+    const { A, browser } = setup({ ANON_TOKENS_PER_HOUR: '2' }), b = browser();
+    const start = await b.send(A.guardStart, { answer: { ok: true, ref: 'SK-NNNNNNNNNNN1' } }); assert(start.passed);
+    for (let i = 0; i < 8; i++) assert((await b.send(A.meterView, { params: { ref: 'SK-NNNNNNNNNNN1' } })).passed, 'poll ' + i);
+    assert((await b.send(A.guardStart, { answer: { ok: true, ref: 'SK-NNNNNNNNNNN2' } })).passed);
+    assert.strictEqual((await b.send(A.guardStart)).passed, false, 'two searches used the two tokens, the polling used none');
+  });
+  await t('a first view is granted at once, so a second request for the same report does not spend again', async () => {
+    const { A, browser } = setup({ ANON_TOKENS_PER_HOUR: '2' }), b = browser();
+    assert((await b.send(A.meterView, { params: { ref: 'SK-OOOOOOOOOOO1' } })).passed);
+    for (let i = 0; i < 5; i++) assert((await b.send(A.meterView, { params: { ref: 'SK-OOOOOOOOOOO1' } })).passed);
+    assert((await b.send(A.meterView, { params: { ref: 'SK-OOOOOOOOOOO2' } })).passed);
+    assert.strictEqual((await b.send(A.meterView, { params: { ref: 'SK-OOOOOOOOOOO3' } })).passed, false);
   });
   await t('a request that fails gives its token back', async () => {
     const { A, browser } = setup({ ANON_TOKENS_PER_HOUR: '2' }), b = browser();
