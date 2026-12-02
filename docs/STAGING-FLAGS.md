@@ -42,6 +42,8 @@ SOURCE_LADDER=on
 ```
 Needs AI keys (premium stages `deep` and `analysis` use paid engines only; the preview uses the free side).
 
+Optional, India only: `ECOURTS_SOURCE=on` (with `SOURCE_LADDER=on`) adds court cases that name the developer, read from a local store that `node tools/ecourts_ingest.js --years 2024-2026 --dry-run` fills (drop `--dry-run` to read; cap with `--max-bytes`). Off (the default) changes nothing. It reads no network at report time. What it covers and does not: `docs/connectors/ecourts-open-data.md`.
+
 ## 4. PDF by e-mail (PR 105)
 
 ```
