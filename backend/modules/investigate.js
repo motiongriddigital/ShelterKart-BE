@@ -18,6 +18,9 @@ const PS = require('../engine/previewStates');
 const { adminAuth } = require('../middleware/adminAuth');
 const { ah } = require('../middleware/asyncHandler');
 const { stripPII } = require('../lib/pii');
+const PDFMAIL = require('../engine/pdfMail');
+const DELIVERY = require('../engine/delivery');
+const { normEmail } = require('../accounts/secrets');
 
 module.exports = function register(app, c) {
   const { ACCOUNTS, scopeGuardInvestigate, watchRemote, briefFor, reportReadLimiter, FP, PDFS, makePreviewPdf, pdfCtx, SEARCH, buyerOf, checkoutResearchLimiter, completeLive, fullAccess, indexPreview, investigateCap, investigateDaily, liveEmit, liveIndex, liveJobs, marketCap, newLiveJob, notifyOps, onReportPaid, overDailyMax, persistJob, previewPanel, previewTwin, pricingData, publicEvent, researchLimiter } = c;
@@ -186,14 +189,14 @@ module.exports = function register(app, c) {
     const t = String((req.query && req.query.t) || '');
     if (await fullAccess(req, ref, t)) {
       if (brief.dossier.phase !== 'complete') onReportPaid(ref);   // a paid report that is not yet complete (for example after a restart) continues
-      return res.send(PAGES.fullPage(brief.dossier, { ref, token: t, pdf: PDF.available() }));
+      return res.send(PAGES.fullPage(brief.dossier, { ref, token: t, pdf: PDF.available(), mail: byEmail() }));
     }
     // An unknown visitor is priced in the project's own country; a visitor whose country is known keeps their own.
     let buyer = await buyerOf(req);
     if (buyer.source === 'default' && brief.market) buyer = await buyerOf({ ...req, body: {}, query: { country: brief.market.toUpperCase() } });
     let price = null;
     try { price = priceView(brief, buyer); } catch { price = null; }
-    res.send(PAGES.previewPage(brief.dossier, { ref, price, country: buyer.country, held: REVIEW.isHeld(brief), payments: paywallActive(process.env), pdf: PDF.available() }));
+    res.send(PAGES.previewPage(brief.dossier, { ref, price, country: buyer.country, held: REVIEW.isHeld(brief), payments: paywallActive(process.env), pdf: PDF.available(), mail: byEmail() }));
   }));
   app.get('/api/report/:ref', ACCOUNTS.meterView, reportReadLimiter, ah(async (req, res) => {
     const ref = String(req.params.ref || '');
@@ -212,7 +215,47 @@ module.exports = function register(app, c) {
     ACCOUNTS.touch(req, ref);
     const full = !paywallActive(process.env) || await fullAccess(req, ref, (req.query && req.query.t) || req.get('x-report-access'));
     const held = REVIEW.isHeld(brief);
-    res.json({ ok: true, ready: true, held, report: reportView(brief.dossier, { locked: !full, ref }), pdf: PDFS.describe(brief, { kind: full ? 'full' : 'preview', ctx: pdfCtx(ref), held }) });
+    res.json({ ok: true, ready: true, held, report: reportView(brief.dossier, { locked: !full, ref }), pdf: pdfInfo(PDFS.describe(brief, { kind: full ? 'full' : 'preview', ctx: pdfCtx(ref), held }), ref) });
+  }));
+  const byEmail = () => PDFMAIL.mode(process.env) === 'email';
+  const pdfInfo = (d, ref) => (byEmail() ? { kind: d.kind, ready: d.ready, delivery: 'email', emailUrl: `/api/report/${ref}/email-pdf`, ...(d.reason ? { reason: d.reason } : {}) } : d);
+  const pdfLimiter = PDFMAIL.createLimiter({ env: process.env });
+  const emailPdfIpLimiter = rateLimit({ windowMs: 3600e3, max: Number(process.env.PDF_EMAIL_PER_IP_HOUR) || 20, message: { ok: false, code: 'rate_limited', error: 'Too many PDF e-mails from this connection. Please try again later.' } });
+  /* PDF_DELIVERY=email: the PDF is not served, it is mailed. A browser navigation goes back to the report; anything else is told how. */
+  const pdfByEmail = (req, res, ref) => {
+    if (/text\/html/.test(String(req.get && req.get('accept') || '')) && REF_RE.test(ref)) return res.redirect(302, '/r/' + encodeURIComponent(ref));
+    return res.status(410).json({ ok: false, code: 'pdf_by_email', error: 'The PDF is sent to your e-mail instead of downloaded. Ask for it on the report.', emailUrl: `/api/report/${REF_RE.test(ref) ? ref : ':ref'}/email-pdf` });
+  };
+  app.post('/api/report/:ref/email-pdf', ACCOUNTS.meterPdf, emailPdfIpLimiter, bodyGuard.json({ limit: '4kb' }), ah(async (req, res) => {
+    const ref = String(req.params.ref || '');
+    if (!byEmail()) return res.status(404).json({ ok: false, code: 'pdf_by_email_off', error: 'The PDF is downloaded from the report page.' });
+    if (!REF_RE.test(ref)) return res.status(400).json({ ok: false, error: 'Not a valid report reference.' });
+    const who = ACCOUNTS.enabled ? await ACCOUNTS.user(req) : null;
+    const to = normEmail((req.body && req.body.email) || (who && who.email));
+    if (!to) return res.status(400).json({ ok: false, code: 'invalid_email', error: 'Enter the e-mail address to send the PDF to.' });
+    const brief = await briefFor(ref);
+    if (!brief || brief.kind !== 'dossier' || !brief.dossier) return res.status(404).json({ ok: false, error: 'That report was not found.' });
+    res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
+    const full = !paywallActive(process.env) || await fullAccess(req, ref, String((req.query && req.query.t) || req.get('x-report-access') || ''));
+    const kind = full ? 'full' : 'preview', held = REVIEW.isHeld(brief);
+    if (!DELIVERY.emailProvider(process.env)) return res.status(503).json({ ok: false, code: 'mail_unavailable', error: 'We cannot send e-mail just now. Please try again later.' });
+    const slot = pdfLimiter.reserve({ recipient: to, userId: who && who.id, own: Boolean(who && String(who.email).toLowerCase() === to) });
+    if (!slot.ok) return res.status(429).json({ ok: false, code: 'rate_limited', error: slot.reason === 'recipient' ? 'This address has been sent enough PDFs today. Please try again tomorrow.' : 'You have sent enough PDFs today. Please try again tomorrow.' });
+    try {
+      const out = await PDFS.serve(brief, { kind, ctx: pdfCtx(ref), held });
+      const att = await DELIVERY.pdfAttachment(out, { env: { ...process.env, DELIVERY_ATTACH_PDF: 'on', DELIVERY_ATTACH_MAX_BYTES: String(pdfLimiter.limits.maxBytes) }, filename: PDFS.filenameOf(brief, kind) });
+      if (!att) { slot.release(); return res.status(502).json({ ok: false, code: 'pdf_too_large', error: 'The PDF could not be attached. Please try again later.' }); }
+      const link = DELIVERY.reportLink(process.env, ref, '').replace(/\?t=$/, '');
+      const msg = PDFMAIL.messageOf({ project: (brief.project && brief.project.name) || brief.dossier.query || 'your report', kind, link });
+      const sent = await DELIVERY.sendEmail(process.env, { to, subject: msg.subject, text: msg.text, html: msg.html, attachment: att });
+      if (!sent) { slot.release(); return res.status(502).json({ ok: false, code: 'mail_failed', error: 'The e-mail could not be sent. Please try again in a few minutes.' }); }
+      ACCOUNTS.touch(req, ref);
+      try { c.track('pdf_emailed', req, { kind }); } catch { /* analytics are optional */ }
+      return res.json({ ok: true, sent: true, kind, to: PDFMAIL.maskTo(to) });
+    } catch (e) {
+      slot.release();
+      if (!pdfProblem(res, e)) throw e;
+    }
   }));
   const emptyFirstLook = d => !d || !d.counts || !((d.counts.facts || 0) > 0 || (d.counts.questions || 0) > 0);
   const sendPdf = async (res, out, name, extra = {}) => {
@@ -235,6 +278,7 @@ module.exports = function register(app, c) {
   };
   app.get('/r/:ref/preview.pdf', ACCOUNTS.meterPdf, ah(async (req, res) => {
     const ref = String(req.params.ref || '');
+    if (byEmail()) return pdfByEmail(req, res, ref);
     const brief = REF_RE.test(ref) ? await briefFor(ref) : null;
     if (!brief || brief.kind !== 'dossier' || !brief.dossier) return res.status(404).json({ ok: false, error: 'That report was not found.' });
     ACCOUNTS.touch(req, ref);
@@ -262,6 +306,7 @@ module.exports = function register(app, c) {
 
   app.get('/r/:ref/pdf', ACCOUNTS.guard, ah(async (req, res) => {
     const ref = String(req.params.ref || ''); const t = String((req.query && req.query.t) || '');
+    if (byEmail()) return pdfByEmail(req, res, ref);
     if (!REF_RE.test(ref)) return res.status(403).json({ ok: false, error: 'This link has expired or is not valid.' });
     if (!(await fullAccess(req, ref, t))) {
       if (t) return res.status(403).json({ ok: false, error: 'This link has expired or is not valid.' });
