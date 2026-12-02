@@ -172,7 +172,7 @@ module.exports = function setup(c) {
   }
   /** The investigation behind a job: priced per call, stopped at its cap, and resumed from saved state when there is one. */
   // SOURCE_LADDER=on: the official rung also asks the registry connectors (their own egress-guarded client). Off, no extra dependency is passed.
-  const ladderRegistry = () => (LADDER.enabled(process.env) && c.registryHttp ? { registry: LADDER.registryFrom({ connectors: require('../engine/registry').CONNECTORS, http: c.registryHttp, env: process.env }) } : {});
+  const ladderRegistry = () => (LADDER.enabled(process.env) && c.registryHttp ? { registry: LADDER.registryFrom({ connectors: { ...require('../engine/registry').CONNECTORS, ...require('../engine/registry').LADDER_CONNECTORS }, http: c.registryHttp, env: process.env }) } : {});
   function makeInv(job, resume) {
     job.inv = INVESTIGATOR.createInvestigation({ query: job.input.query, location: job.input.location, market: job.input.market || job.input.country, country: job.input.country, budget: { ...INVESTIGATOR.budgetFromEnv(process.env), ...previewBudget() } },
       { onEvent: ev => liveEmit(job, ev), engines: costedEngines(require('../engines'), (usd, info) => addSpend(job, usd, info)),

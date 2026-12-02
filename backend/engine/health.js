@@ -152,6 +152,14 @@ const CANARIES = {
   us: { name: 'Toll Brothers', needs: ['SEC_USER_AGENT'] },
   tw: { name: 'TSMC', localName: '\u53f0\u7063\u7a4d\u9ad4\u96fb\u8def\u88fd\u9020', needs: ['GCIS_NOTIFIED'] },
 };
+/** India's state RERA portals (SOURCE_LADDER=on only; run by services/registry.js through runHealthChecks({ canaries })). Each number was read from the portal's own answer on 2 Dec 2026.
+ *  Kept apart from CANARIES because these markets are not in engine/markets.js and the ladder is off by default. */
+const RERA_CANARIES = {
+  'in-ka': { name: '', ids: ['PRM/KA/RERA/1251/446/PR/170819/000006'], expectId: 'PRM/KA/RERA/1251/446/PR/170819/000006' },
+  'in-br': { name: '', ids: ['BRERAP00923-1/607/R-783/2019'], expectId: 'BRERAP00923-1/607/R-783/2019' },
+  'in-ap': { name: '', ids: ['P04290052110'], expectId: 'P04290052110' },
+  'in-hr': { name: '', ids: ['RERA-PKL-416-2019'], expectId: 'RERA-PKL-416-2019' },
+};
 
 /** Run one market's canary. Never throws. */
 async function runCanary(market, connector, { http, env, canary = CANARIES[market], robotsOverride = new Set(), bulk = null }) {
@@ -281,7 +289,7 @@ const historyMem = [];
 function remember(market, rec) { historyMem.push({ market, state: rec.state, reason: rec.reason || null, at: rec.checkedAt }); if (historyMem.length > 3000) historyMem.splice(0, historyMem.length - 3000); }
 function memoryHistory(days) { const since = Date.now() - days * 24 * 3600 * 1000; return historyMem.filter(h => Date.parse(h.at) >= since); }
 
-async function runHealthChecks({ connectors, markets, http, env = process.env, store = null, alert = sendAlert, now = () => new Date() }) {
+async function runHealthChecks({ connectors, markets, http, env = process.env, store = null, alert = sendAlert, now = () => new Date(), canaries = CANARIES }) {
   const robotsOverride = new Set(String(env.HEALTH_ROBOTS_OVERRIDE || '').split(',').map(s => s.trim()).filter(Boolean));
   const results = [], newlyUnconfirmed = [];
   for (const [market, m] of Object.entries(markets)) {
@@ -289,7 +297,7 @@ async function runHealthChecks({ connectors, markets, http, env = process.env, s
     const connector = connectors[m.registry];
     if (!connector) continue;
     let result;
-    try { result = await withTimeout(runCanary(market, connector, { http, env, robotsOverride, bulk: store }), 30000); }
+    try { result = await withTimeout(runCanary(market, connector, { http, env, robotsOverride, bulk: store, canary: canaries[market] }), 30000); }
     catch (e) { result = { kind: 'fail', detail: e && e.message }; }
 
     const prev = health.get(market) || null;
@@ -322,6 +330,6 @@ function startSchedule(run, { hours = 24, firstDelayMs = 60000 } = {}) {
 
 module.exports = {
   parseRobots, robotsAllows, patternMatches, checkRobots,
-  CANARIES, NO_CANARY, runCanary, nextState, describeTransition, runHealthChecks, sendAlert, startSchedule,
+  CANARIES, RERA_CANARIES, NO_CANARY, runCanary, nextState, describeTransition, runHealthChecks, sendAlert, startSchedule,
   getHealth, isRegistryUsable, setHealth, loadHealth, memoryHistory, _health: health,
 };

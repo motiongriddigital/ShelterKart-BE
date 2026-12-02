@@ -13,6 +13,7 @@
  *   ie  CRO open data         (CRO data dictionary read; CKAN; CC BY 4.0)
  *   tw  MOEA GCIS open data   (official Swagger read; usage notification required)
  *   in  IBBI claims register  (per-CIN pages; insolvency only)
+ *   in  state RERA portals    (SOURCE_LADDER=on only: Karnataka, Bihar, Andhra Pradesh, Haryana, by registration number; engine/reraStates.js)
  *   pl  KRS Open API          (live extract seen 7 Nov 2026; by KRS number only, no name search)
  *   lv  Register of Enterprises bulk file (CC0; loaded daily by engine/bulk, looked up locally)
  *   us  SEC EDGAR             (documented endpoints; field names NOT yet seen live; off until SEC_USER_AGENT is set)
@@ -603,4 +604,42 @@ const indiaMahaRera = {
 };
 const DISABLED_CONNECTORS = { mh: indiaMahaRera };
 
-module.exports = { CONNECTORS, DISABLED_CONNECTORS, nameScore, queryVariants, pickBest, clean };
+/* ------------------------------------------------------------ INDIA, the official rung of the source ladder */
+// With SOURCE_LADDER=on the official rung asks India's connector for more than IBBI: the state RERA portals that answer a registration
+// number without login or CAPTCHA (engine/reraStates.js; evidence: docs/connectors/india-official-sources.md). This connector is in
+// LADDER_CONNECTORS and NOT in CONNECTORS, so the research lane, the nightly health run and the egress allow-list are unchanged while
+// the switch is off. IBBI still runs first, by CIN; each state portal runs only for a registration number of its own shape and only
+// while its own health state is not "down" (engine/health.js, markets in-ka, in-br, in-ap, in-hr).
+const RERA = require('./reraStates');
+const RERA_BUDGET_MS = 30000;
+const indiaOfficial = {
+  market: 'in',
+  hosts: [...indiaIbbi.hosts, ...RERA.hostsOf()],
+  byIdOnly: true,
+  async lookup(name, ctx) {
+    const HEALTH = require('./health');
+    const ids = (ctx.ids || []).map(x => String(x).trim()).filter(Boolean);
+    const parts = [], until = Date.now() + (Number(ctx.env && ctx.env.INDIA_OFFICIAL_BUDGET_MS) || RERA_BUDGET_MS);
+    // The whole India check is bounded: Karnataka's answer alone is a 6 MB page that took 9 to 12 seconds on 2 Dec 2026.
+    const within = p => new Promise((ok, no) => {
+      const t = setTimeout(() => no(new Error('timed out')), Math.max(1, until - Date.now()));
+      p.then(v => { clearTimeout(t); ok(v); }, e => { clearTimeout(t); no(e); });
+    });
+    try { parts.push(await within(indiaIbbi.lookup(name, { ...ctx, ids }))); } catch { /* a failed IBBI check must not hide the portals */ }
+    const asked = [];
+    for (const id of ids) {
+      for (const [k, c] of Object.entries(RERA.CONNECTORS)) {
+        if (asked.length >= RERA.MAX_IDS || Date.now() >= until || !c.matches(id) || asked.includes(k + id) || !HEALTH.isRegistryUsable(RERA.MARKET[k])) continue;
+        asked.push(k + id);
+        try { const r = await within(c.lookup(name, { ...ctx, ids: [id] })); r.findings = (r.findings || []).map(f => ({ ...f, id: k + '-' + f.id })); parts.push(r); } catch { /* one portal failing leaves the others */ }
+      }
+    }
+    const findings = parts.flatMap(r => (r && r.findings) || []);
+    const first = parts.find(r => r && r.match && !r.match.none) || parts.find(r => r && r.match);
+    if (!findings.length) return { match: null, findings: [], pages: [], ...(parts[0] && parts[0].note ? { note: parts[0].note } : {}) };
+    return { match: first ? first.match : null, findings, pages: parts.flatMap(r => (r && r.pages) || []) };
+  }
+};
+const LADDER_CONNECTORS = { in: indiaOfficial };
+
+module.exports = { CONNECTORS, DISABLED_CONNECTORS, LADDER_CONNECTORS, RERA_STATE_CONNECTORS: RERA.CONNECTORS, RERA_MARKETS: RERA.MARKETS, nameScore, queryVariants, pickBest, clean };
