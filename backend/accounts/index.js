@@ -185,8 +185,8 @@ function createAccounts(deps = {}) {
     app.post('/api/auth/request-code', limCode, wrap(async (req, res) => {
       const b = req.body || {}, email = S.normEmail(b.email);
       if (!email) return fail(res, 400, 'invalid_email', 'Enter a valid e-mail address.');
-      const existing = await store.findUserByEmail(email);
-      if (!existing && b.termsAccepted !== true) { await ev('consent_required', { email, req }); return fail(res, 400, 'consent_required', 'Please accept the terms and the privacy notice to create your account.'); }
+      /* Asked of every address, so the answer never tells whether one already has an account. */
+      if (b.termsAccepted !== true) { await ev('consent_required', { email, req }); return fail(res, 400, 'consent_required', 'Please accept the terms and the privacy notice to continue.'); }
       if (await ipBanned(req)) { await ev('login_blocked_ip', { email, req, detail: 'request-code' }); return fail(res, 403, 'ip_banned', 'This address is blocked.'); }
       if (await accountBanned(email)) { await ev('login_blocked_account', { email, req, detail: 'request-code' }); return fail(res, 403, 'account_banned', 'This account is disabled. Write to us if you think that is a mistake.'); }
       if (bot.enabled(env)) {

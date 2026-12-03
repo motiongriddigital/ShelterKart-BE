@@ -97,12 +97,12 @@ const admin = (m, p, body, o = {}) => call(find(m, p), body, { headers: ADMIN, p
   const ban = await admin('post', '/api/admin/bans', { kind: 'account', target: 'Ban-Me@Example.com', reason: 'chargeback and abuse', days: 7 });
   ok('the ban is created, with its end date', ban.code === 200 && ban.body.ban.active === true && ban.body.ban.expiresAt && ban.body.ban.target === 'ban-me@example.com');
   ok('banning ends its sessions', (await call(find('get', '/api/me'), undefined, { headers: { cookie: signed } })).code === 401);
-  const blocked = await call(find('post', '/api/auth/request-code'), { email: 'ban-me@example.com', password: 'harness test password 1' }, { headers: UA });
+  const blocked = await call(find('post', '/api/auth/request-code'), { email: 'ban-me@example.com', password: 'harness test password 1', termsAccepted: true }, { headers: UA });
   ok('a banned account cannot ask for a code (403 account_banned)', blocked.code === 403 && blocked.body.code === 'account_banned');
   ok('the same ban twice is refused', (await admin('post', '/api/admin/bans', { kind: 'account', target: 'ban-me@example.com', reason: 'chargeback and abuse' })).code === 409);
   const lift = await admin('post', '/api/admin/bans/:id/lift', {}, { params: { id: ban.body.ban.id } });
   ok('lifting the ban works', lift.code === 200 && lift.body.ban.active === false);
-  const after = await call(find('post', '/api/auth/request-code'), { email: 'ban-me@example.com', password: 'harness test password 1' }, { headers: UA });
+  const after = await call(find('post', '/api/auth/request-code'), { email: 'ban-me@example.com', password: 'harness test password 1', termsAccepted: true }, { headers: UA });
   ok('afterwards the address is no longer blocked (the cooldown answers instead)', after.code === 429 && after.body.code === 'cooldown');
   ok('the active list no longer has it, the full list does', !(await admin('get', '/api/admin/bans')).body.bans.some(b => b.target === 'ban-me@example.com') && (await admin('get', '/api/admin/bans', undefined, { query: { status: 'all' } })).body.bans.some(b => b.target === 'ban-me@example.com'));
 

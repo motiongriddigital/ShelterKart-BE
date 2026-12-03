@@ -54,7 +54,7 @@ All are off by default (`docs/STAGING-FLAGS.md`).
 - [ ] Server reachable by SSH key; domain and DNS login in hand
 - [ ] AI and mail purchase message sent to the client (B4, B5)
 - [x] Back end: `tools/smoke_admin.js` (every admin GET against a real database) added to CI (3 Dec). Run after a deploy: `ADMIN_USERNAME=... ADMIN_PASSWORD=... node tools/smoke_admin.js https://api.<domain>`
-- [ ] Back end: require `termsAccepted` on every request-code (the website now sends it)
+- [x] Back end: require `termsAccepted` on every request-code (3 Dec)
 - [ ] Ask Meet for: demo button hidden in production, "e-mail me the PDF" form, free-limit sign-up prompt
 
 ### Sat 5: server and first deploy

@@ -18,7 +18,7 @@ There is no password field, no "add a password", no "forgot password".
 
 | Route | Change |
 |---|---|
-| `POST /api/auth/request-code` | `password` is no longer needed and no longer checked: a missing, weak or strange value is ignored, never hashed and never stored. A new address still needs `termsAccepted: true` (400 `consent_required` without it). |
+| `POST /api/auth/request-code` | `password` is no longer needed and no longer checked: a missing, weak or strange value is ignored, never hashed and never stored. Every request needs `termsAccepted: true`, for a new and a returning address alike (400 `consent_required` without it). |
 | `POST /api/auth/verify-code` | Never sets or replaces a password and never ends another session. The reply still carries `passwordSet`, always `false`, so a client that reads it keeps working. |
 | `GET /api/me` | `user.hasPassword` stays, `false` for every account made from now on. |
 
@@ -33,11 +33,11 @@ tests stay, for the day a real password login (hash checked at sign-in, a reset 
 ## What the front end needs
 
 1. Remove the password field from the sign-in and sign-up dialog, and stop sending `password` to `request-code`.
-2. Keep `termsAccepted: true` on the `request-code` call for a new address.
+2. Send `termsAccepted: true` on every `request-code` call (the website does, from its sign-in form and its resend button).
 3. Remove any "add a password" or "change password" screen. `weak_password` is no longer returned.
 
 ## Tests
 
-`test/password.test.js`: the password helpers (rules, salted slow hash), request-code needing no password, consent still needed for
-a new address, a password that is still sent being ignored and never stored, signing in again ending no other session, an old
+`test/password.test.js`: the password helpers (rules, salted slow hash), request-code needing no password, consent needed from
+every address, a password that is still sent being ignored and never stored, signing in again ending no other session, an old
 stored hash staying untouched and never leaking, and nothing about a password in events or the audit log.

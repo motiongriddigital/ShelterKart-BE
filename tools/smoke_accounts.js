@@ -18,13 +18,15 @@ async function call(method, path, body) {
   ok('a public route works with no session', (await call('GET', '/api/markets')).status === 200);
   ok('a bad e-mail address is refused', (await call('POST', '/api/auth/request-code', { email: 'nope', password: pw0, termsAccepted: true })).json.code === 'invalid_email');
   const noConsent = await call('POST', '/api/auth/request-code', { email });
-  ok('a new address must accept the terms before any code is sent', noConsent.json.code === 'consent_required');
+  ok('the terms must be accepted before any code is sent', noConsent.json.code === 'consent_required');
   const rc = await call('POST', '/api/auth/request-code', { email, password: pw0, termsAccepted: true });
   ok('a code is requested (202) and the dev echo returns it', rc.status === 202 && /^\d{6}$/.test(String(rc.json.devCode)));
   ok('asking again at once is held back (cooldown)', (await call('POST', '/api/auth/request-code', { email, password: pw0, termsAccepted: true })).json.code === 'cooldown');
   ok('a wrong code is refused with the tries left', (await call('POST', '/api/auth/verify-code', { email, code: rc.json.devCode === '000000' ? '111111' : '000000' })).json.attemptsLeft === 4);
   const vc = await call('POST', '/api/auth/verify-code', { email, code: rc.json.devCode });
   ok('the right code signs in and sets an HttpOnly, SameSite=Lax cookie', vc.status === 200 && vc.json.isNewUser === true && vc.json.passwordSet === false && /HttpOnly/.test(vc.set[0]) && /SameSite=Lax/.test(vc.set[0]));
+  const known = await call('POST', '/api/auth/request-code', { email }), unknown = await call('POST', '/api/auth/request-code', { email: 'nobody-' + email });
+  ok('without the terms a known and an unknown address get the same answer', known.status === 400 && known.json.code === 'consent_required' && JSON.stringify(known.json) === JSON.stringify(unknown.json));
   const me = await call('GET', '/api/me');
   ok('/api/me returns the user', me.status === 200 && me.json.user.email === email);
   ok('/api/me/reports answers with a list', Array.isArray((await call('GET', '/api/me/reports')).json.reports));
