@@ -12,6 +12,9 @@ Every decision taken on the assistant's own recommendation, newest first inside 
 ### Admin smoke test
 38. **`tools/smoke_admin.js` takes its route list from the route snapshot, so new admin reads are covered by themselves; an `:id` route with nothing to read passes on a clean 404; it refuses to send the admin password over plain http except to this machine.** Options: a hand-written list, or the snapshot. Reverse: remove the CI step.
 
+### Terms on every sign-in code request
+39. **`request-code` refuses any request without `termsAccepted: true`, and no longer looks the address up first.** Options: keep asking only new addresses (the answer then reveals who has an account), or ask everyone. The owner chose "everyone" (3 Dec). Effect: a caller that omits the field is refused; the website sends it from both places that ask for a code. Reverse: restore the lookup in `accounts/index.js`.
+
 ## 2 to 3 December 2026
 
 ### Country and developer search (this PR)

@@ -70,7 +70,7 @@ const PW = 'correct horse battery', CHEAP = { N: 1024, r: 8, p: 1 };
     for (const junk of ['', 'x', 'scrypt$1$8$1$aa$bb', 'scrypt$1024$8$99$aa$bb', 'scrypt$1000$8$1$aa$bb', 'scrypt$4294967296$8$1$aa$bb', 'bcrypt$1024$8$1$aa$bb']) assert.strictEqual(await S.verifyPassword(PEPPER, PW, junk), false, junk);
   });
 
-  console.log('request-code needs no password, and consent for a new address');
+  console.log('request-code needs no password, and consent from every address');
   await t('a request with no password, a weak one or a strange one is accepted and sends the code', async () => {
     const h = harness();
     for (const [i, extra] of [{}, { password: 'short' }, { password: 12345 }, { password: null }].entries()) {
@@ -87,9 +87,11 @@ const PW = 'correct horse battery', CHEAP = { N: 1024, r: 8, p: 1 };
     const yes = await h.call('post', '/api/auth/request-code', { body: { email: 'new@example.com', termsAccepted: true } });
     assert.strictEqual(yes.code, 202);
   });
-  await t('a returning address needs neither a password nor the consent tick', async () => {
+  await t('a returning address needs no password, but must still send the consent tick', async () => {
     const h = harness(); await h.signIn('buyer@example.com'); h.clock.t += 61e3;
-    const r = await h.call('post', '/api/auth/request-code', { body: { email: 'buyer@example.com' } });
+    const no = await h.call('post', '/api/auth/request-code', { body: { email: 'buyer@example.com' } });
+    assert.strictEqual(no.code, 400); assert.strictEqual(no.body.code, 'consent_required');
+    const r = await h.call('post', '/api/auth/request-code', { body: { email: 'buyer@example.com', termsAccepted: true } });
     assert.strictEqual(r.code, 202);
   });
 

@@ -4451,8 +4451,8 @@ paths:
 
         Sign-in is by this code alone. `password` is no longer needed: a value sent is ignored and never stored (B5, see `docs/accounts/PASSWORD.md`).
 
-        A new address (no existing account) also needs `termsAccepted: true`; without it the answer is 400 `consent_required` and no code is sent. An existing address
-        does not need it.
+        Every request needs `termsAccepted: true`; without it the answer is 400 `consent_required` and no code is sent. It is asked of known and unknown addresses
+        alike, so the answer does not say whether an address has an account.
       security: []
       requestBody:
         required: true
@@ -4465,7 +4465,7 @@ paths:
               properties:
                 email: {type: string, description: 'Checked by the route: an invalid or over-long address answers 400 `invalid_email`.'}
                 password: {type: string, deprecated: true, description: 'Ignored. Stop sending it.'}
-                termsAccepted: {type: boolean, description: 'Required (must be true) when the address has no existing account.'}
+                termsAccepted: {type: boolean, description: 'Must be true on every request.'}
                 language: {type: string, description: 'Optional, for later use.'}
                 pow: {type: object, description: 'The solved proof of work, as for POST /api/investigate.'}
       responses:

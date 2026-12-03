@@ -148,7 +148,7 @@ All bodies are JSON. Errors use `{ ok: false, code, error }`. Codes are lower-ca
 
 ### 5.1 `POST /api/auth/request-code`
 
-Body `{ email, language?, pow? }`. Limiter: 20 per hour per IP address.
+Body `{ email, termsAccepted, language?, pow? }`. Limiter: 20 per hour per IP address. Without `termsAccepted: true`: 400 `consent_required` for any address, known or not.
 
 1. Normalise the e-mail (trim, lower-case, at most 254 characters, exactly one `@`, a dot in the domain, no whitespace). Otherwise 400 `invalid_email`.
 2. When the bot guard is on, verify `pow` as `/api/investigate` does. Otherwise 428 `challenge`.

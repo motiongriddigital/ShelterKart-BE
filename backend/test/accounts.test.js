@@ -21,7 +21,7 @@ function harness(over = {}, envOver = {}) {
   A.mount(app);
   const find = (m, p) => routes.find(r => r.method === m && r.path === p);
   async function call(m, p, { body, headers = {}, ip = '1.1.1.1' } = {}) {
-    // request-code needs consent for a new address; default it so tests about other things
+    // request-code needs consent for every address; default it so tests about other things
     // (rate limits, proof of work, mail delivery...) don't each have to supply it.
     if (m === 'post' && p === '/api/auth/request-code' && body) body = { termsAccepted: true, ...body };
     const route = find(m, p); assert(route, 'no route ' + m + ' ' + p);
@@ -178,6 +178,16 @@ function harness(over = {}, envOver = {}) {
     const u = [...h.A.store._users.values()][0]; assert.strictEqual(u.termsVersion, '2026-11'); assert(u.emailVerifiedAt && u.lastLoginAt);
     assert(h.A.store._audit.some(a => a.action === 'auth.login'));
   });
+  await t('request-code asks every address for the terms and answers a known and an unknown one alike, so it does not say who has an account', async () => {
+    const h = harness(); await h.signIn('known@example.com'); h.clock.t += 61000; const sent = h.mails.length;
+    for (const termsAccepted of [false, undefined, 'true']) {
+      const known = await h.call('post', '/api/auth/request-code', { body: { email: 'known@example.com', termsAccepted } });
+      const unknown = await h.call('post', '/api/auth/request-code', { body: { email: 'unknown@example.com', termsAccepted } });
+      assert.strictEqual(known.code, 400); assert.strictEqual(known.body.code, 'consent_required');
+      assert.deepStrictEqual([known.code, known.body], [unknown.code, unknown.body]);
+    }
+    assert.strictEqual(h.mails.length, sent);
+  });
   await t('a new address must accept the terms at request-code: without it no code is sent, so ticking the box and trying again works', async () => {
     const h = harness();
     const no = await h.call('post', '/api/auth/request-code', { body: { email: 'new@example.com', termsAccepted: false } });
@@ -185,9 +195,9 @@ function harness(over = {}, envOver = {}) {
     const yes = await h.call('post', '/api/auth/request-code', { body: { email: 'new@example.com' } }); assert.strictEqual(yes.code, 202);
     const r = await h.call('post', '/api/auth/verify-code', { body: { email: 'new@example.com', code: h.codeOf() } }); assert.strictEqual(r.code, 200);
   });
-  await t('a returning person needs no consent tick at request-code, and is not marked new', async () => {
+  await t('a returning person who sends the terms gets a code and is not marked new', async () => {
     const h = harness(); await h.signIn('a@example.com'); h.clock.t += 61000;
-    const again = await h.call('post', '/api/auth/request-code', { body: { email: 'A@example.com', termsAccepted: false } });
+    const again = await h.call('post', '/api/auth/request-code', { body: { email: 'A@example.com' } });
     assert.strictEqual(again.code, 202);
     const r = await h.call('post', '/api/auth/verify-code', { body: { email: 'a@example.com', code: h.codeOf() } });
     assert.strictEqual(r.code, 200); assert.strictEqual(r.body.isNewUser, false); assert.strictEqual(h.A.store._users.size, 1); assert.strictEqual(h.A.store._sessions.size, 2);
