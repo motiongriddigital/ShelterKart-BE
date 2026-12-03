@@ -26,7 +26,7 @@ Status as of 3 Dec. "No news" means nothing in the repositories or notes shows i
 | B9 | Off-site backup bucket and who holds the key | owner | Thu 10 | open |
 | B6 | Live payment keys (Dodo; India: Razorpay and GSTIN). Test mode is enough for the 11th | client | **Mon 14** | test keys only, no GSTIN |
 | B10 | Counsel on Gemini terms; without it run `AI_ENGINES=anthropic` | owner | Thu 10 | open |
-| B12 | Admin panel on the real API; demo button hidden in production | Meet | Wed 9 | FE PRs 29, 30 and BE PR 100 merged, page views are sent; demo button still shown |
+| B12 | Admin panel on the real API (ours, front and back, since 3 Dec; Meet merges the front-end PRs) | Kaustubh; merge: Meet | Wed 9 | open: FE PR 35 (screens that never reached master: PR 30 had been merged into PR 29's branch) and FE PR 36 (crash, demo button, leftovers); search counting merged (BE PR 115). Users' countries: awaiting the owner's choice |
 | B13 | Which new switches are on for the 11th (see below) | owner | Mon 7 | open |
 | B14 | The test API on Render refuses every new search (`code: paused`): set `RESEARCH_PAUSED=false` and `RESEARCH_DAILY_CAP` above 0, check `ALLOWED_ORIGINS` includes the Netlify address, and check the AI spend ceiling before unpausing | owner | **Fri 4** | reported by Amio 3 Dec; blocks his testing |
 
@@ -55,7 +55,7 @@ All are off by default (`docs/STAGING-FLAGS.md`).
 - [ ] AI and mail purchase message sent to the client (B4, B5)
 - [x] Back end: `tools/smoke_admin.js` (every admin GET against a real database) added to CI (3 Dec). Run after a deploy: `ADMIN_USERNAME=... ADMIN_PASSWORD=... node tools/smoke_admin.js https://api.<domain>`
 - [x] Back end: require `termsAccepted` on every request-code (3 Dec)
-- [ ] Ask Meet for: demo button hidden in production, "e-mail me the PDF" form, free-limit sign-up prompt
+- [ ] Ask Meet for: "e-mail me the PDF" form, free-limit sign-up prompt; and to merge FE PRs 35 and 36
 
 ### Sat 5: server and first deploy
 - [ ] `deploy` user, firewall (22, 80, 443), security updates, swap, Docker
