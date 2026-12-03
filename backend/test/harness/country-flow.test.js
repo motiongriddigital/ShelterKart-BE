@@ -112,6 +112,20 @@ const NAMES = { GB: 'United Kingdom', IN: 'India', US: 'United States', AE: 'Uni
   const rn = await settle(nd.body.ref);
   ok('a name that is not a developer stops after the first look with a clear message and no PDF', rn.body.state === 'not_found_in_country' && rn.body.notFound.reason === 'not_a_developer' && /builder or developer/.test(rn.body.notFound.message) && !rn.body.pdf && (await call('get', '/r/:ref/preview.pdf', undefined, { params: { ref: nd.body.ref } })).code === 404, JSON.stringify(rn.body).slice(0, 300));
 
+  console.log('each answered search is counted once for the dashboard');
+  const ANALYTICS = require('../../engine/analytics');
+  const searches = async () => (await ANALYTICS.loadRows('2000-01-01')).filter(e => e.event === 'search');
+  const asBuyer = (query, country) => call('post', '/api/investigate', { query, country, market: country }, { headers: { 'user-agent': 'Mozilla/5.0 (iPhone) Safari' } });
+  const was = (await searches()).length;
+  const fresh = await asBuyer('Harbour Gate Towers', 'UK'); await settle(fresh.body.ref);
+  const again = await asBuyer('Harbour Gate Towers', 'UK');
+  await asBuyer('ab', 'GB');
+  process.env.RESEARCH_PAUSED = 'true'; const paused = await asBuyer('Another Tower Nobody Searched', 'IN'); delete process.env.RESEARCH_PAUSED;
+  const got = (await searches()).slice(was);
+  ok('a new search, the same one again and a paused one are counted; a refused form is not', again.body.reused === true && paused.code === 503 && got.map(e => e.detail).join() === 'fresh,cached,unavailable', JSON.stringify(got.map(e => [e.detail, e.market])));
+  ok('the event carries the country code, the reference and the typed name', got[0].market === 'gb' && got[0].ref === fresh.body.ref && got[0].query === 'Harbour Gate Towers');
+  ok('the dashboard adds them up', ANALYTICS.aggregate(await ANALYTICS.loadRows('2000-01-01'), { days: 7, now: new Date() }).totals.searches === was + 3);
+
   console.log('the switches off: as before');
   process.env.SEARCH_COUNTRY_STRICT = 'off'; process.env.SEARCH_DEVELOPER_CHECK = 'off';
   const off = await call('post', '/api/investigate', { query: 'Hubtown Celeste', country: 'GB', location: 'Anywhere' }), ro = await settle(off.body.ref);

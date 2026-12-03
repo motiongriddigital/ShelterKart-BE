@@ -15,6 +15,9 @@ Every decision taken on the assistant's own recommendation, newest first inside 
 ### Terms on every sign-in code request
 39. **`request-code` refuses any request without `termsAccepted: true`, and no longer looks the address up first.** Options: keep asking only new addresses (the answer then reveals who has an account), or ask everyone. The owner chose "everyone" (3 Dec). Effect: a caller that omits the field is refused; the website sends it from both places that ask for a code. Reverse: restore the lookup in `accounts/index.js`.
 
+### Searches counted on the investigate route
+40. **`/api/investigate` records one `search` event per answered or unservable search (fresh, cached, choice, unavailable), with the ISO country as the market. A refused form (400/422), the puzzle challenge (428), a per-user limit (429) and the confirm step are not counted.** Options: count every call like the old `/api/research` route. Why: a typo or the second half of one search is not another search. A first look that fails after the answer left is not marked as failed. Searches made before this change cannot be recovered. Reverse: remove `countSearch` in `modules/investigate.js`.
+
 ## 2 to 3 December 2026
 
 ### Country and developer search (this PR)
