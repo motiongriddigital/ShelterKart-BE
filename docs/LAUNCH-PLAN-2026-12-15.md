@@ -1,4 +1,8 @@
-# Back-end launch plan: live by Tue 15 Dec 2026
+# Launch plan: end to end by Fri 11 Dec, go-live and handover Tue 15 Dec 2026
+
+Re-planned Thu 3 Dec 2026 on the owner's word: the client has a meeting on **Fri 11 Dec**, so everything must work end to end by then; **Tue 15 Dec** is go-live and handover. The day-by-day below replaces the 30 Nov one.
+
+"End to end on the 11th" means: on the real server and domain, a visitor signs in by code, searches in a chosen country, gets a free result, pays (test mode is acceptable on the 11th), receives the report by e-mail and opens the PDF; the admin panel shows that visit and purchase from the live database.
 
 Owner of the back end: Kaustubh. Written Mon 30 Nov 2026. Check this file every day: tick what is done, write the date next to it, and move anything that slipped to a named later day. A blocker that is not cleared by its "needed by" date moves the launch date; say so the same day.
 
@@ -8,20 +12,98 @@ Reference: `docs/RUNBOOK.md` (host setup, deploy, rollback, restore), `docs/DEPL
 
 ## Blockers and decisions
 
-| # | What | Who | Needed by | Status 30 Nov |
+Status as of 3 Dec. "No news" means nothing in the repositories or notes shows it was done: confirm it.
+
+| # | What | Who | Needed by | Status 3 Dec |
 |---|---|---|---|---|
-| B1 | Hostinger KVM 2 bought, Ubuntu 24.04 chosen, Kaustubh's SSH public key added in hPanel, server IP shared | client / Meet | Tue 1 Dec | client paid Meet on 30 Nov for 24 months; purchase not confirmed |
-| B2 | The real domain name, and who logs in to its DNS | client | Wed 2 Dec | unknown (docs use `shelterkart.com` as the example) |
-| B3 | Database: Postgres in Docker on the VPS (in `docker-compose.prod.yml`, already tested) or Supabase. Recommended: on the VPS, one less account, backups already built | owner | Tue 1 Dec | open |
-| B4 | AI keys (`ANTHROPIC_API_KEY`, optional `GEMINI_API_KEY`) in the company's name, with about 20 USD for the engine tests. Without a key no report can be made: hard blocker | owner / client | Sat 5 Dec | "sooner or later" |
-| B5 | Mail: provider account (Resend recommended: Brevo is stub-tested only) and DNS records on `mail.<domain>`; mailboxes `support@`, `research@`, `grievance@`, `corrections@`, `legal@` | client + Kaustubh | Fri 4 Dec | not set |
-| B6 | Payments live: Dodo live keys (company documents); for India, Razorpay keys and the `GSTIN`. Without live keys the site can show the free preview but cannot sell | client | Thu 10 Dec | test keys only, no GSTIN |
-| B7 | Website deployed and pointing at the API, plus the front end's answers: `termsAccepted` on every request-code (B6 in the test report), `/signin` or `/login`, the click-through for request validation | Meet (Amío) | Tue 8 Dec | note sent 25 Nov, no answer recorded |
-| B8 | Where the website runs. Recommended: same VPS, Caddy serves the built site on `<domain>` and the API on `api.<domain>` (one extra block in `ops/Caddyfile`) | Meet + owner | Tue 8 Dec | open |
-| B9 | Off-site backup target (a bucket for `ops/offsite-backup.sh`) and who holds the backup key, not on the server | owner | Thu 3 Dec | open |
-| B10 | Counsel on Gemini's terms. If no answer by Thu 10 Dec: run on Anthropic only (`AI_ENGINES=anthropic`), no code change | owner | Thu 10 Dec | open (`COUNSEL-BRIEF-2026-11-07.md`, outside the repo) |
-| B12 | Admin panel on the real API: review and merge FE PRs 29 and 30 (and BE PR 100), page views to `/api/track`, demo button hidden in production | Meet (Amío) | Fri 11 Dec | PRs 29, 30, 100 open 30 Nov; /api/track and demo button not started |
-| B11 | PR 98 merged (main CI has been red since PR 96 on one stale smoke-test line) | owner's word | Mon 30 Nov | open, local CI green |
+| B1 | Hostinger KVM 2, Ubuntu 24.04, Kaustubh's SSH public key in hPanel, server IP shared | client / Meet | **Fri 4** (was 1 Dec) | no news; overdue |
+| B2 | Domain name and DNS login | client | **Fri 4** (was 2 Dec) | no news; overdue |
+| B3 | Database: Postgres in Docker on the VPS (recommended) or Supabase | owner | Fri 4 | open |
+| B4 | AI keys in the company's name, about 20 USD for tests | client | **Sat 5** | purchase message drafted, not sent |
+| B5 | Mail provider account (Resend recommended) and DNS records | client + Kaustubh | **Sun 6** | open |
+| B7 | Website deployed on the server and pointing at the API, `NEXT_PUBLIC_DEMO_MODE=false` | Meet + Kaustubh | **Mon 7** | a test copy is live: shelterkart.netlify.app, with its API on Render. Nothing is on the client's server or domain yet |
+| B8 | Where the website runs (recommended: same VPS) | Meet + owner | Fri 4 | open |
+| B9 | Off-site backup bucket and who holds the key | owner | Thu 10 | open |
+| B6 | Live payment keys (Dodo; India: Razorpay and GSTIN). Test mode is enough for the 11th | client | **Mon 14** | test keys only, no GSTIN |
+| B10 | Counsel on Gemini terms; without it run `AI_ENGINES=anthropic` | owner | Thu 10 | open |
+| B12 | Admin panel on the real API; demo button hidden in production | Meet | Wed 9 | FE PRs 29, 30 and BE PR 100 merged, page views are sent; demo button still shown |
+| B13 | Which new switches are on for the 11th (see below) | owner | Mon 7 | open |
+| B14 | The test API on Render refuses every new search (`code: paused`): set `RESEARCH_PAUSED=false` and `RESEARCH_DAILY_CAP` above 0, check `ALLOWED_ORIGINS` includes the Netlify address, and check the AI spend ceiling before unpausing | owner | **Fri 4** | reported by Amio 3 Dec; blocks his testing |
+
+Amio (front end) is away from the evening of 3 Dec until Sunday night, so no front-end item moves before Mon 7.
+
+## The new switches on the 11th
+
+All are off by default (`docs/STAGING-FLAGS.md`).
+
+| Switch | For the 11th | Why |
+|---|---|---|
+| `SEARCH_COUNTRY_STRICT`, `SEARCH_DEVELOPER_CHECK`, `SEARCH_SCOPE`, `SOURCE_LADDER` | on, after a live-key check on Tue 8 | the website handles the country answers (FE PR 32 merged); none has run with a real AI key yet |
+| `SOURCE_LADDER_BROKERS`, `ECOURTS_SOURCE` | off | listing-site terms not cleared; eCourts needs a data ingest and a lawyer's look |
+| `PDF_DELIVERY=email`, `ACCOUNTS_ANON_ACCESS` | off until the website has the screens | the website has no "e-mail me the PDF" form and does not read `free_limit` / `pdf_signup`. Both are client requirements: Meet needs them by Wed 9 to be in the 11th |
+
+## Day by day
+
+### Thu 3 Dec
+- [x] PRs 98 to 101 merged; main CI green
+- [x] Front end: country search, /signin forward, page views merged (FE PRs 32 to 34)
+- [x] Front-end issues reported on 3 Dec checked (reply drafted, waiting for the owner)
+
+### Fri 4: unblock (B1, B2, B3, B8)
+- [ ] Test API on Render takes new searches again (B14)
+- [ ] Server reachable by SSH key; domain and DNS login in hand
+- [ ] AI and mail purchase message sent to the client (B4, B5)
+- [ ] Back end: `tools/smoke_admin.js` (every admin GET against a real database) added to CI
+- [ ] Back end: require `termsAccepted` on every request-code (the website now sends it)
+- [ ] Ask Meet for: demo button hidden in production, "e-mail me the PDF" form, free-limit sign-up prompt
+
+### Sat 5: server and first deploy
+- [ ] `deploy` user, firewall (22, 80, 443), security updates, swap, Docker
+- [ ] DNS A records; `/srv/shelterkart/.env` with secrets made on the server; `DODO_MODE=test`
+- [ ] Deploy workflow run; `https://api.<domain>/api/health` answers; both smoke scripts pass against it
+
+### Sun 6: mail and backups
+- [ ] SPF, DKIM, DMARC; a real sign-in code arrives in an inbox
+- [ ] One backup written and restored into a scratch database; alert webhook tested
+
+### Mon 7: AI and website
+- [ ] AI keys in; `AI_DAILY_MAX_USD=5`; one free search and one full report on the server; its cost written down
+- [ ] Website deployed against the API; `ALLOWED_ORIGINS`, `PUBLIC_BASE_URL`, `API_PUBLIC_URL`, `TRUST_PROXY`
+- [ ] Owner picks the switches (B13)
+
+### Tue 8: first end-to-end pass
+- [ ] Sign in, search (India, UK, UAE), pay in test mode, report e-mail, PDF with watermark, admin shows it
+- [ ] Switches turned on one at a time and checked with real keys
+- [ ] Every failure listed with an owner
+
+### Wed 9: fix
+- [ ] Back-end failures fixed the same day; front-end list sent to Meet early
+- [ ] Memory and run time with two reports and two PDFs at once; set `INVESTIGATE_CONCURRENCY`
+
+### Thu 10: rehearsal and freeze for the meeting
+- [ ] The full meeting walk-through on a fresh account and a phone, twice
+- [ ] Rollback drill; backup restore from the off-site copy
+- [ ] Freeze at 18:00; a recorded walk-through and the sample PDF kept as the fallback if the live demo fails
+
+### Fri 11: client meeting
+- [ ] Smoke scripts in the morning; no deploys
+- [ ] Write down what the client asks to change
+
+### Sat 12 and Sun 13: fixes from the meeting
+- [ ] Only what the meeting turned up and launch needs; security pass on the live address
+
+### Mon 14: go-live preparation
+- [ ] Live payment keys and webhooks, `DODO_MODE=live`; one real payment and refund (B6)
+- [ ] Uptime check and alerts; tag `v1.0.0`, deploy, no features after this
+
+### Tue 15: go-live and handover
+- [ ] Open to the public; watch logs, mail bounces and AI spend
+- [ ] Handover: repository access, server and DNS logins, key list and where each is kept, backup key, `docs/RUNBOOK.md` walked through, open decisions and known limits listed, who supports what afterwards
+
+## If something does not arrive
+- No server or domain by **Mon 7**: show the 11th on the test copy (Netlify with the API on Render) and say it is a test address. Not checked yet: whether that API has a database, an AI key and mail. If it cannot do it, the whole stack in Docker on Kaustubh's Mac.
+- No AI key by **Mon 7**: no real report can be shown; only the sample reports.
+- No mail by **Tue 8**: visitors cannot sign in, so there is no live end to end at all.
 
 ## Admin panel on real data
 
@@ -45,92 +127,6 @@ Checked 30 Nov against `main` of both repos. The back end's 66 admin endpoints r
 
 Back-end limits the screens should say out loud: register state now, request timing, the contract counter, failed jobs and per-report engine costs are kept in memory and start again from zero after a restart or deploy (history and money figures are in the database).
 
-## Day by day
-
-### Mon 30 Nov
-- [ ] PR 98 merged; main CI green again
-- [ ] This plan merged
-- [ ] Ask the client for B1, B2; ask the owner for B3, B9
-
-### Tue 1 Dec: the server (needs B1, B3)
-- [ ] Log in by SSH key; create a `deploy` user in the `docker` group; turn off password and root login
-- [ ] Firewall: only 22, 80, 443 open (the host's `ufw` and Hostinger's own firewall in hPanel); the database port never published
-- [ ] Unattended security updates on; 2 GB swap file (Chromium spikes)
-- [ ] Docker Engine and the compose plugin installed; `docker run hello-world` works as `deploy`
-- [ ] `/srv/shelterkart` owned by `deploy`
-- [ ] Back end, no server needed: `tools/smoke_admin.js` signs in as admin and calls every GET `/api/admin/*` against a server with a real database; fails on any non-200; added to the CI real-run job (PR)
-- [ ] Send Meet the admin wiring list (B12)
-
-### Wed 2 Dec: first deploy (needs B2)
-- [ ] DNS: A record `api.<domain>` to the server IP (TTL 300)
-- [ ] `/srv/shelterkart/.env` (mode 600): `POSTGRES_PASSWORD`, `API_DOMAIN`, `AUTH_PEPPER`, `ACCESS_TOKEN_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ALLOWED_ORIGINS`, `ACCOUNTS_ENABLED=on`, `ACCOUNTS_SEARCH_GATE=start`, `INVESTIGATE_PREVIEW_MODE=lean`, `JOB_STORE=postgres`, `API_VALIDATION=report`, `DODO_MODE=test` with test keys. Secrets made on the server with `openssl rand -hex 32`, never sent in chat
-- [ ] GitHub: environments `staging` and `production` (reviewer on production); `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PATH`, `DEPLOY_SSH_KEY` (a key made only for this), `DEPLOY_KNOWN_HOSTS`; a read-only GHCR token on the host if the image is private
-- [ ] Run the deploy workflow with the latest `sha-<commit>`; `https://api.<domain>/api/health` answers over HTTPS (Caddy certificate)
-
-### Thu 3 Dec: check the deploy, backups (needs B9)
-- [ ] `node tools/smoke.js` and `node tools/smoke_accounts.js` against `https://api.<domain>`
-- [ ] Admin sign-in works; `GET /api/admin/readiness` read and its missing list copied here
-- [ ] From outside: only 22, 80, 443 answer; `TRUST_PROXY=1` checked (rate limits see the visitor's address, not Caddy's)
-- [ ] `BACKUP_KEY_ID` and `BACKUP_KEY_<id>` set; one backup written; off-site copy by cron; restore drill into a scratch database with equal row counts
-- [ ] `ALERT_WEBHOOK_URL` set and one test alert received
-- [ ] `node tools/smoke_admin.js https://api.<domain>`: every admin endpoint answers from the live database
-
-### Fri 4 Dec: mail (needs B5)
-- [ ] Sending domain `mail.<domain>` added in the provider; DKIM, SPF and DMARC (`p=none`) records created at the DNS
-- [ ] `DELIVERY_FROM`, provider key, `OPS_ALERT_EMAIL` in `.env`; redeploy
-- [ ] A real sign-in code arrives in an inbox; headers show SPF, DKIM and DMARC pass; `/api/admin/delivery` and readiness say mail is ready
-
-### Sat 5 Dec: AI, first real report (needs B4)
-- [ ] AI key(s) in `.env`; `AI_DAILY_MAX_USD=5`
-- [ ] One free search end to end on the live server, then a full report (test payment); PDF opens; report e-mail arrives
-- [ ] Cost of that report written down (SHEL-60 step 1)
-
-### Sun 6 Dec
-- [ ] Buffer for anything that slipped
-
-### Mon 7 Dec: acceptance and load on the real box (needs B4)
-- [ ] SHEL-18 acceptance harness against the live keys
-- [ ] SHEL-25: load, cost and failure tests; memory with two reports and two PDFs at once on 8 GB; set `INVESTIGATE_CONCURRENCY` from what was measured
-
-### Tue 8 Dec: website joins (needs B7, B8)
-- [ ] Website live on `<domain>`; `ALLOWED_ORIGINS`, `PUBLIC_BASE_URL`, `API_PUBLIC_URL` (and `REPORT_LINK_BASE` if split) set to the exact origins; redeploy
-- [ ] Meet clicks through every screen with `API_VALIDATION=report` on
-- [ ] Admin panel signed in to the live API (not the demo): users, sessions, bans and map show real rows; the website posts page views to `/api/track`
-
-### Wed 9 Dec: front-end contract
-- [ ] `GET /api/admin/contract` read; mismatch list sent to Meet
-- [ ] B6 back-end half (require `termsAccepted` on every request-code) as a PR, if the front end now sends it
-- [ ] `/signin` or `/login` settled with the front end
-
-### Thu 10 Dec: payments (needs B6, B10)
-- [ ] Dodo live keys set, webhook `https://api.<domain>/api/payments/mor/webhook` registered in the Dodo dashboard; `DODO_MODE=live` (Razorpay's is `/api/payments/razorpay/webhook`)
-- [ ] If the GSTIN and Razorpay keys exist: India on; otherwise India stays closed and that is said at launch
-- [ ] One real small payment and its refund, end to end
-- [ ] Gemini: counsel's answer, or `AI_ENGINES=anthropic`
-
-### Fri 11 Dec: harden
-- [ ] `API_VALIDATION=enforce` with `API_VALIDATION_ENFORCE=/api/auth,/api/me` once the mismatch list is empty
-- [ ] Security pass on the live address: headers, cookies (`Secure`, `HttpOnly`), CSRF from a foreign origin refused, admin login rate-limited
-- [ ] Uptime check on `/api/health` from outside, alerting to the owner
-- [ ] B12 done; any field a screen needs that the API lacks is added on the back end the same day
-
-### Sat 12 Dec: full rehearsal
-- [ ] Fresh account: sign in, search, pay, report e-mail, PDF, refund path
-- [ ] Rollback drill: deploy the previous tag and back
-- [ ] Restore drill again from the off-site copy
-- [ ] The rehearsal account and purchase show up in admin Users, Sales, the map and Insights
-
-### Sun 13 Dec
-- [ ] Buffer
-
-### Mon 14 Dec: freeze
-- [ ] No new features after this; tag `v1.0.0`; deploy it to production through the workflow
-- [ ] Readiness shows nothing missing that launch needs; `AI_DAILY_MAX_USD` set to the agreed launch value
-
-### Tue 15 Dec: launch
-- [ ] Open to the public; watch logs, alerts, mail bounces and AI spend through the day
-- [ ] Write what happened at the end of this file
-
 ## Not in this launch
 - PR 97 (Meet's custom report with Tavily, Groq and Gemini): the repo owner asked for it not to be merged.
 - SHEL-83 (registry results in the digest, ships off) and more than one instance.
@@ -139,3 +135,5 @@ Back-end limits the screens should say out loud: register state now, request tim
 - 30 Nov: plan written. PR 98 open.
 - 30 Nov, later: admin audit added (seed data is in the front end only; B12).
 - 30 Nov, evening: on the owner's word, admin wiring and the missing screens built as FE PRs 29 (wiring) and 30 (new screens, stacked on 29) for Meet's review, plus BE PR 100 (analytics pages). Left for the front end: page views to /api/track, hiding the demo button in production.
+- 3 Dec: re-planned around the 11 Dec client meeting. PRs 98 to 101 merged.
+- 3 Dec, later: front-end issues checked; found the Netlify test copy and its Render API, added B14.
