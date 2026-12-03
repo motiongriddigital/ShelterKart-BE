@@ -2,6 +2,13 @@
 
 Every decision taken on the assistant's own recommendation, newest first inside each day. Each entry: what, the options considered, why, and how to reverse it. **[REVIEW]** marks the ones the owner should go through. Anything that costs money is never decided here: it is in the "Waiting for the owner" list at the end. Standing rules from the owner (2 Dec 2026): everything runs and is tested inside Docker, never on the host; routine decisions are made without waiting and logged here.
 
+## 3 December 2026
+
+### Re-plan around the 11 December meeting
+35. **The plan targets a full end to end on the live server on 11 Dec with payments in test mode; live payment keys move to 14 Dec. [REVIEW]** Options: wait for live keys before the meeting, or show test mode. Why: the keys depend on company documents and a GSTIN that have not arrived. Reverse: move the payment line back to Thu 10.
+36. **`PDF_DELIVERY=email` and `ACCOUNTS_ANON_ACCESS` stay off until the website has their screens. [REVIEW]** Why: switching them on now would remove the PDF button with nothing to replace it. Reverse: set the switches.
+37. **Feature freeze Thu 10 Dec 18:00, no deploys on the 11th.** Reverse: edit `docs/LAUNCH-PLAN-2026-12-15.md`.
+
 ## 2 to 3 December 2026
 
 ### Country and developer search (this PR)
