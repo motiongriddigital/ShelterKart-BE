@@ -6,7 +6,7 @@ Companion to `PRD.md`. Written 14 November 2026 after reading `engine/pdf.js`, `
 
 | Piece | Where | Behaviour |
 | --- | --- | --- |
-| Printer | `engine/pdf.js` `renderPdf(html, { footer })` | Playwright Chromium, one shared browser, a context per print with JavaScript off and every network request aborted, at most `PDF_CONCURRENCY` (2) at once, A4 with a footer and page numbers. Throws `pdf_unavailable` when Playwright or Chromium is missing. |
+| Printer | `engine/pdf.js` `renderPdf(html, { footer })` | Playwright Chromium, one shared browser, a context per print with JavaScript off and every network request aborted, at most `PDF_CONCURRENCY` (2) at once, A4 with a footer and page numbers. Every page carries a faint diagonal copyright mark (`© <year> ShelterKart`, drawn once per process as a PNG so it stays out of the PDF's text) and the same line in the footer; `watermark: ''` turns both off. Throws `pdf_unavailable` when Playwright or Chromium is missing. |
 | Full report HTML | `engine/dossierHtml.js` `renderDossier(d)` | Cover, ledger, contents, at a glance, start here, reasoning, conflicts, numbers, findings, every question, tracker, unreached, sources, about. |
 | Free view HTML | `engine/dossierHtml.js` `renderPreview(d, { price, unlockUrl })` | Project block, counts sentence, promise cards, first three questions, what the full report adds, unlock block. A web page, with a button. |
 | Full PDF route | `modules/investigate.js` `GET /r/:ref/pdf` | `ACCOUNTS.guard`, then `fullAccess`; prints on every request; 403 for anyone not entitled; 503 when printing is unavailable. No cache. |
@@ -70,7 +70,7 @@ createPdfDocs({ pdf, store, env, log, now }) -> {
 }
 ```
 
-- `TEMPLATE_VERSION = 'pdf-1'`; raise it when either template changes so old files are replaced.
+- `TEMPLATE_VERSION = 'pdf-3'` (pdf-2: full-report extras; pdf-3: the copyright mark); raise it when either template changes so old files are replaced.
 - `ctx` is what the free PDF shows besides the free view: the unlock link (the service passes no price). It goes into the key of the free PDF only; the full PDF's key ignores it.
 - `freeView(dossier)` is a whitelist: reference, query, place, market, research date, project name and ids, counts, the marketing-versus-record cards, the first three questions in full and the rest as stubs (id, team, stage). The free template receives only this object, and the free key is made from it, so no other field of the dossier can reach the free PDF or change its key.
 - `ensure` is single-flight per `ref:kind` (a map of promises). `background: true` returns `null` at once when the printer's queue has anyone waiting (`queueState().waiting > 0`) or printing is unavailable, so previews never delay a download (FR-9).
