@@ -211,7 +211,20 @@ module.exports = function register(app, c) {
       });
     res.status(202).json({ ok: true, ref, ...(confirmed ? { confirmedFrom: confirmed.ref } : {}) });
   }
-  app.post('/api/investigate', scopeGuardInvestigate, ACCOUNTS.guardStart, researchLimiter, ah((req, res) => startInvestigation(req, res, req.body || {})));
+  /* The dashboard's "search" events: one for each search that was answered or could not be served. A refused form (400, 422) and the puzzle (428) are not
+     searches yet, and a confirm is the second half of a search already counted. */
+  const countSearch = (req, res) => {
+    const send = res.json.bind(res);
+    res.json = out => {
+      try {
+        const b = req.body || {}, code = res.statusCode || 200, detail = code >= 500 ? 'unavailable' : code >= 400 ? null : out && out.state ? 'choice' : out && out.reused ? 'cached' : 'fresh';
+        const country = CS.normalizeCountry(b.country);
+        if (detail) c.track('search', req, { market: country ? country.iso.toLowerCase() : '', query: stripPII(String(b.query || '').trim()), ref: out && out.ref, detail });
+      } catch { /* analytics never break a search */ }
+      return send(out);
+    };
+  };
+  app.post('/api/investigate', scopeGuardInvestigate, ACCOUNTS.guardStart, researchLimiter, ah((req, res) => { countSearch(req, res); return startInvestigation(req, res, req.body || {}); }));
   /* "Is this what you were looking for?": the buyer picks one of the cards of a search that found nothing in their country. It starts a new search for that
      project in ITS country; the first search made no report and no PDF. A confirmed search is a search: it spends a token and counts against the caps like one. */
   app.post('/api/investigate/:ref/confirm', ACCOUNTS.guardStart, researchLimiter, ah(async (req, res) => {
