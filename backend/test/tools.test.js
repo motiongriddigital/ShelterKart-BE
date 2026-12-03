@@ -45,5 +45,30 @@ const quiet = () => { const lines = []; const log = s => lines.push(String(s)); 
     const noMeta = await SB.checkPayment({ paymentId: 'pay_3', expectMinor: 1500, currency: 'USD', env, fetchImpl: mk({ status: 'succeeded', total_amount: 1500, tax: 0, currency: 'USD', metadata: {} }), log: quiet() });
     assert.strictEqual(noMeta.ok, false);
   });
+
+  console.log('admin smoke test');
+  const SA = require('../../tools/smoke_admin.js');
+  const creds = { ADMIN_USERNAME: 'a', ADMIN_PASSWORD: 'p' };
+  const server = (answer = () => null) => { const asked = []; const f = async (u, o) => { const p = new URL(u).pathname; asked.push(p);
+    const [status, body] = !o.headers.authorization ? [401, { ok: false }] : answer(p) || [200, { ok: true }];
+    return { status, headers: { get: () => 'application/json' }, text: async () => JSON.stringify(body) }; }; f.asked = asked; return f; };
+  await t('it knows every admin read, the new ones included', () => { const r = SA.adminRoutes(); assert(r.length >= 40); assert(['/api/admin/users', '/api/admin/sales/summary', '/api/admin/backups', '/api/admin/errors/:id'].every(p => r.includes(p))); assert(r.every(p => p.startsWith('/api/admin/'))); });
+  await t('one failing route fails the run and is named', async () => {
+    const c = await SA.run('https://api.example', { env: creds, fetchImpl: server(p => p === '/api/admin/costs' ? [500, { ok: false, error: 'boom' }] : null), routes: ['/api/admin/costs', '/api/admin/tax'] });
+    assert.deepStrictEqual(c.filter(x => !x.pass).map(x => x.label), ['GET /api/admin/costs']); assert(c.some(x => x.label === 'GET /api/admin/tax' && x.pass));
+  });
+  await t('an :id route reads one from its list; with an empty list a made-up id must answer 404', async () => {
+    const full = server(p => p === '/api/admin/users' ? [200, { ok: true, users: [{ id: 'u-1' }] }] : null);
+    assert((await SA.run('https://api.example', { env: creds, fetchImpl: full, routes: ['/api/admin/users/:id'] })).every(x => x.pass)); assert(full.asked.includes('/api/admin/users/u-1'));
+    const empty = p => p === '/api/admin/users' ? [200, { ok: true, users: [] }] : [404, { ok: false }];
+    const e = server(empty);
+    const c = await SA.run('https://api.example', { env: creds, fetchImpl: e, routes: ['/api/admin/users/:id'] });
+    assert(c.some(x => /made-up/.test(x.label) && x.pass));
+  });
+  await t('a wrong password stops at once, and the password is never sent over plain http to another machine', async () => {
+    const f = server(() => [401, { ok: false }]); const c = await SA.run('https://api.example', { env: creds, fetchImpl: f, routes: SA.adminRoutes() });
+    assert(c.some(x => x.label === 'the admin signs in' && !x.pass)); assert.strictEqual(f.asked.length, 2);
+    const g = server(); const d = await SA.run('http://api.example', { env: creds, fetchImpl: g }); assert(d.some(x => !x.pass)); assert.strictEqual(g.asked.length, 0);
+  });
   console.log(`\n${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);
 })();

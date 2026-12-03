@@ -70,3 +70,6 @@ wait_health 3001
 
 step "Smoke test sign-in, sessions and the wall against the real database"
 node tools/smoke_accounts.js http://localhost:3001
+
+step "Smoke test every admin read against the real database"
+node tools/smoke_admin.js http://localhost:3001

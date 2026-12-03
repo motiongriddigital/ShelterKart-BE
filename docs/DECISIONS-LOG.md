@@ -9,6 +9,9 @@ Every decision taken on the assistant's own recommendation, newest first inside 
 36. **`PDF_DELIVERY=email` and `ACCOUNTS_ANON_ACCESS` stay off until the website has their screens. [REVIEW]** Why: switching them on now would remove the PDF button with nothing to replace it. Reverse: set the switches.
 37. **Feature freeze Thu 10 Dec 18:00, no deploys on the 11th.** Reverse: edit `docs/LAUNCH-PLAN-2026-12-15.md`.
 
+### Admin smoke test
+38. **`tools/smoke_admin.js` takes its route list from the route snapshot, so new admin reads are covered by themselves; an `:id` route with nothing to read passes on a clean 404; it refuses to send the admin password over plain http except to this machine.** Options: a hand-written list, or the snapshot. Reverse: remove the CI step.
+
 ## 2 to 3 December 2026
 
 ### Country and developer search (this PR)

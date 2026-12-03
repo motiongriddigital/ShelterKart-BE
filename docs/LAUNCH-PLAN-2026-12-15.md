@@ -47,13 +47,13 @@ All are off by default (`docs/STAGING-FLAGS.md`).
 ### Thu 3 Dec
 - [x] PRs 98 to 101 merged; main CI green
 - [x] Front end: country search, /signin forward, page views merged (FE PRs 32 to 34)
-- [x] Front-end issues reported on 3 Dec checked (reply drafted, waiting for the owner)
+- [x] Front-end issues reported on 3 Dec checked and answered
 
 ### Fri 4: unblock (B1, B2, B3, B8)
 - [ ] Test API on Render takes new searches again (B14)
 - [ ] Server reachable by SSH key; domain and DNS login in hand
 - [ ] AI and mail purchase message sent to the client (B4, B5)
-- [ ] Back end: `tools/smoke_admin.js` (every admin GET against a real database) added to CI
+- [x] Back end: `tools/smoke_admin.js` (every admin GET against a real database) added to CI (3 Dec). Run after a deploy: `ADMIN_USERNAME=... ADMIN_PASSWORD=... node tools/smoke_admin.js https://api.<domain>`
 - [ ] Back end: require `termsAccepted` on every request-code (the website now sends it)
 - [ ] Ask Meet for: demo button hidden in production, "e-mail me the PDF" form, free-limit sign-up prompt
 
