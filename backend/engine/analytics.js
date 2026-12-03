@@ -175,7 +175,7 @@ function aggregate(rows, { days = 30, now = new Date(), truncated = false } = {}
   const byDay = new Map(dayList.map(d => [d, { day: d, visitors: new Set(), page_views: 0, searches: 0, report_opens: 0, purchases: 0 }]));
   const count = {}; for (const e of [...CLIENT_EVENTS, ...SERVER_EVENTS]) count[e] = 0;
   const channels = new Map(), referrers = new Map(), campaigns = new Map(), countries = new Map(), devices = new Map(),
-        markets = new Map(), queries = new Map(), revenue = new Map(), outcomes = new Map();
+        markets = new Map(), queries = new Map(), revenue = new Map(), outcomes = new Map(), pages = new Map();
   const stage = { visited: new Set(), searched: new Set(), opened: new Set(), unlock: new Set(), checkout: new Set(), paid: new Set() };
   const allVisitors = new Set();
   const langs = new Map();       // language -> visitor-day sets per funnel step
@@ -200,7 +200,7 @@ function aggregate(rows, { days = 30, now = new Date(), truncated = false } = {}
     switch (e.event) {
       case 'page_view':
         d.page_views++; stage.visited.add(vd(e));
-        bump(channels, e.channel || 'direct'); bump(referrers, e.referrer); bump(countries, e.country || 'unknown'); bump(devices, e.device);
+        bump(channels, e.channel || 'direct'); bump(referrers, e.referrer); bump(countries, e.country || 'unknown'); bump(devices, e.device); bump(pages, e.path || '/');
         if (e.utm_campaign) bump(campaigns, (e.utm_source || '?') + ' / ' + e.utm_campaign);
         break;
       case 'search':
@@ -241,7 +241,7 @@ function aggregate(rows, { days = 30, now = new Date(), truncated = false } = {}
       .map(([label, n], i, arr) => ({ label, count: n, ofPrevious: i === 0 || arr[i - 1][1] === 0 ? null : Math.round(1000 * n / arr[i - 1][1]) / 10 })),
     daily: dayList.map(d => { const x = byDay.get(d); return { day: d, visitors: x.visitors.size, page_views: x.page_views, searches: x.searches, report_opens: x.report_opens, purchases: x.purchases }; }),
     channels: top(channels), referrers: top(referrers), campaigns: top(campaigns), countries: top(countries),
-    devices: top(devices), markets: top(markets, 25), top_searches: top(queries, 15), search_outcomes: top(outcomes),
+    devices: top(devices), markets: top(markets, 25), top_searches: top(queries, 15), search_outcomes: top(outcomes), pages: top(pages, 25),
     // Conversion by reading language, up to the start of checkout. Payment is language-independent once checkout starts.
     country_funnel: [...ctry.entries()].map(([country, s]) => ({ country, visitors: s.visited.size, searches: s.searched.size, unlock_clicks: s.unlock.size, checkouts: s.checkout.size }))
       .sort((a, b) => b.visitors - a.visitors).slice(0, 25),
