@@ -18,6 +18,10 @@ Every decision taken on the assistant's own recommendation, newest first inside 
 ### Searches counted on the investigate route
 40. **`/api/investigate` records one `search` event per answered or unservable search (fresh, cached, choice, unavailable), with the ISO country as the market. A refused form (400/422), the puzzle challenge (428), a per-user limit (429) and the confirm step are not counted.** Options: count every call like the old `/api/research` route. Why: a typo or the second half of one search is not another search. A first look that fails after the answer left is not marked as failed. Searches made before this change cannot be recovered. Reverse: remove `countSearch` in `modules/investigate.js`.
 
+### Admin clean-up for the meeting
+41. **Screens that are not built are taken out of the console's menu (Insights, Roadmap, Account, Notifications, Admin sign-in), and the marketing desk is hidden while the server has it switched off. [REVIEW]** Options: leave their "Planned" pages, or hide them. Why: the client would see developer notes. Reverse: restore the entries in `constants/adminNav.ts` and `adminPanels.ts` (FE PR 36).
+42. **The two front-end changes are separate pull requests into `master` that share no file, never stacked.** Why: stacking is how PR 30's screens were stranded.
+
 ## 2 to 3 December 2026
 
 ### Country and developer search (this PR)
